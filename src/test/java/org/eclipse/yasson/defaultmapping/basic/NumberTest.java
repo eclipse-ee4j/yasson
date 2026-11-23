@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2016, 2020 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -21,6 +22,7 @@ import org.eclipse.yasson.TestTypeToken;
 import org.eclipse.yasson.defaultmapping.basic.model.BigDecimalInNumber;
 import org.eclipse.yasson.defaultmapping.generics.model.ScalarValueWrapper;
 
+import jakarta.json.bind.JsonbException;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -238,5 +240,61 @@ public class NumberTest {
         obj.mapProp = Collections.singletonMap("doubleKey", Double.POSITIVE_INFINITY);
         shouldFail(() -> defaultJsonb.toJson(obj),
                   msg -> msg.contains("mapProp") && msg.contains("NumberContainer"));
+    }
+
+    public static class BigIntegerHolder {
+        public BigInteger value;
+    }
+
+    public static class BigDecimalHolder {
+        public BigDecimal value;
+    }
+
+    public static class NumberHolder {
+        public Number value;
+    }
+
+    private static final String[] MALFORMED_NUMBERS = {"", " ", "abc", "1.2.3"};
+
+    private static boolean hasNumberFormatCause(Throwable t) {
+        for (Throwable cause = t.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof NumberFormatException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void assertMalformedRejected(Class<?> holderType, Class<?> numberType) {
+        for (String malformed : MALFORMED_NUMBERS) {
+            String json = "{\"value\":\"" + malformed + "\"}";
+            JsonbException e = assertThrows(JsonbException.class, () -> defaultJsonb.fromJson(json, holderType),
+                                            "Value '" + malformed + "' into " + holderType.getSimpleName());
+            assertTrue(e.getMessage().contains(numberType.getName()),
+                       "Message should name " + numberType.getName() + " but was: " + e.getMessage());
+            assertTrue(hasNumberFormatCause(e),
+                       "Cause chain of '" + malformed + "' into " + holderType.getSimpleName() + " has no NumberFormatException");
+        }
+    }
+
+    @Test
+    public void testMalformedStringIntoNumber() {
+        assertAll(
+                () -> assertMalformedRejected(BigIntegerHolder.class, BigInteger.class),
+                () -> assertMalformedRejected(BigDecimalHolder.class, BigDecimal.class),
+                () -> assertMalformedRejected(NumberHolder.class, Number.class));
+    }
+
+    @Test
+    public void testMalformedStringIntoRootBigNumbers() {
+        for (String malformed : MALFORMED_NUMBERS) {
+            String json = "\"" + malformed + "\"";
+            JsonbException e = assertThrows(JsonbException.class, () -> defaultJsonb.fromJson(json, BigInteger.class));
+            assertTrue(hasNumberFormatCause(e), "BigInteger '" + malformed + "' has no NumberFormatException cause");
+            e = assertThrows(JsonbException.class, () -> defaultJsonb.fromJson(json, BigDecimal.class));
+            assertTrue(hasNumberFormatCause(e), "BigDecimal '" + malformed + "' has no NumberFormatException cause");
+            e = assertThrows(JsonbException.class, () -> defaultJsonb.fromJson(json, Number.class));
+            assertTrue(hasNumberFormatCause(e), "Number '" + malformed + "' has no NumberFormatException cause");
+        }
     }
 }
