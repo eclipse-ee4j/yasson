@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2021, 2022 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2023 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -13,7 +14,6 @@
 package org.eclipse.yasson.internal.deserializer.types;
 
 import java.lang.reflect.Type;
-import java.math.BigDecimal;
 import java.util.List;
 
 import jakarta.json.bind.JsonbException;
@@ -21,6 +21,8 @@ import jakarta.json.stream.JsonParser;
 
 import org.eclipse.yasson.internal.DeserializationContextImpl;
 import org.eclipse.yasson.internal.deserializer.ModelDeserializer;
+import org.eclipse.yasson.internal.properties.MessageKeys;
+import org.eclipse.yasson.internal.properties.Messages;
 
 /**
  * Deserializer of the {@link Object} type.
@@ -31,10 +33,12 @@ class ObjectTypeDeserializer implements ModelDeserializer<JsonParser> {
 
     private final ModelDeserializer<Object> delegate;
     private final Class<?> mapClass;
+    private final BigNumberLimits limits;
 
     ObjectTypeDeserializer(TypeDeserializerBuilder builder) {
         this.delegate = builder.getDelegate();
         this.mapClass = builder.getConfigProperties().getDefaultMapImplType();
+        this.limits = new BigNumberLimits(builder.getConfigProperties());
     }
 
     @Override
@@ -48,7 +52,11 @@ class ObjectTypeDeserializer implements ModelDeserializer<JsonParser> {
             toSet = Boolean.FALSE;
             break;
         case VALUE_NUMBER:
-            toSet = new BigDecimal(value.getString());
+            try {
+                toSet = limits.parseBigDecimal(value.getString());
+            } catch (NumberFormatException e) {
+                throw new JsonbException(Messages.getMessage(MessageKeys.DESERIALIZE_VALUE_ERROR, Object.class), e);
+            }
             break;
         case KEY_NAME:
         case VALUE_STRING:
