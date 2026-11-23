@@ -201,6 +201,10 @@ public enum MessageKeys {
      */
     JSONB_CONFIG_PROPERTY_INVALID_TYPE("configPropertyInvalidType"),
     /**
+     * Jsonb config property is below its minimum allowed value.
+     */
+    JSONB_CONFIG_PROPERTY_BELOW_MINIMUM("configPropertyBelowMinimum"),
+    /**
      * Conversion target type from or to String is not supported.
      */
     CONVERSION_NOT_SUPPORTED("conversionNotSupported"),
@@ -240,6 +244,18 @@ public enum MessageKeys {
      * Number has unsupported format.
      */
     PARSING_NUMBER("parsingNumber"),
+    /**
+     * Number is longer than the configured maximum length.
+     * {0} is the length of the number
+     * {1} is the maximum allowed length
+     */
+    BIG_NUMBER_LENGTH_LIMIT("bigNumberLengthLimit"),
+    /**
+     * Number scale exceeds the configured maximum.
+     * {0} is the scale of the number
+     * {1} is the maximum allowed absolute scale
+     */
+    BIG_NUMBER_SCALE_LIMIT("bigNumberScaleLimit"),
     /**
      * Unknown binary data strategy selected.
      */

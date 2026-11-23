@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2017, 2021 Oracle and/or its affiliates. All rights reserved.
  * Copyright (c) 2019, 2021 Payara Foundation and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -83,6 +84,8 @@ public class JsonbConfigProperties {
     private final Set<Class<?>> eagerInitClasses;
 
     private final boolean forceMapArraySerializerForNullKeys;
+    private final int maxBigNumberLength;
+    private final int maxBigNumberScale;
 
     /**
      * Creates new resolved JSONB config.
@@ -106,6 +109,8 @@ public class JsonbConfigProperties {
         this.nullSerializer = initNullSerializer();
         this.eagerInitClasses = initEagerInitClasses();
         this.forceMapArraySerializerForNullKeys = initForceMapArraySerializerForNullKeys();
+        this.maxBigNumberLength = initMaxBigNumberLength();
+        this.maxBigNumberScale = initMaxBigNumberScale();
     }
 
     private Class<?> initDefaultMapImplType() {
@@ -269,6 +274,42 @@ public class JsonbConfigProperties {
 
     private boolean initForceMapArraySerializerForNullKeys() {
         return getBooleanConfigProperty(YassonConfig.FORCE_MAP_ARRAY_SERIALIZER_FOR_NULL_KEYS, false);
+    }
+
+    private int initMaxBigNumberLength() {
+        return getIntConfigProperty(YassonConfig.MAX_BIG_NUMBER_LENGTH, 1100, 1);
+    }
+
+    private int initMaxBigNumberScale() {
+        return getIntConfigProperty(YassonConfig.MAX_BIG_NUMBER_SCALE, 100000, 0);
+    }
+
+    /**
+     * Resolves an int property. Order of precedence: system property, {@link JsonbConfig} property, default value.
+     * The resolved value must be greater than or equal to the given minimum.
+     */
+    private int getIntConfigProperty(String propertyName, int defaultValue, int minValue) {
+        int value = resolveIntConfigProperty(propertyName, defaultValue);
+        if (value < minValue) {
+            throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_BELOW_MINIMUM,
+                                                         propertyName, minValue, value));
+        }
+        return value;
+    }
+
+    private int resolveIntConfigProperty(String propertyName, int defaultValue) {
+        String sysProp = AccessController.doPrivileged((PrivilegedAction<String>)
+                () -> System.getProperty(propertyName));
+        if (sysProp != null) {
+            try {
+                return Integer.parseInt(sysProp.trim());
+            } catch (NumberFormatException e) {
+                throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
+                                                             propertyName,
+                                                             Integer.class.getSimpleName()), e);
+            }
+        }
+        return getConfigProperty(propertyName, Integer.class, defaultValue);
     }
 
     /**
@@ -443,5 +484,24 @@ public class JsonbConfigProperties {
      */
     public boolean isForceMapArraySerializerForNullKeys() {
         return forceMapArraySerializerForNullKeys;
+    }
+
+    /**
+     * Maximum number of characters of a JSON number that may be deserialized into a {@link java.math.BigDecimal}
+     * or {@link java.math.BigInteger}.
+     *
+     * @return max big number length
+     */
+    public int getMaxBigNumberLength() {
+        return maxBigNumberLength;
+    }
+
+    /**
+     * Maximum absolute value of the scale of a {@link java.math.BigDecimal} created while deserializing a JSON number.
+     *
+     * @return max big number scale
+     */
+    public int getMaxBigNumberScale() {
+        return maxBigNumberScale;
     }
 }
