@@ -489,9 +489,9 @@
                                     <!--Remove when CDI is updated to support modules
                                     (Yasson does read CDI which is on CP, CDI access yasson's classes with reflection)
                                     -->
-                                    --add-reads org.eclipse.yasson=ALL-UNNAMED --add-opens org.eclipse.yasson/org.eclipse.yasson.internal.cdi=ALL-UNNAMED
-                                    --add-opens java.base/java.lang=ALL-UNNAMED
-
+                                    --add-reads org.eclipse.yasson=ALL-UNNAMED
+                                    --add-opens org.eclipse.yasson/org.eclipse.yasson.internal.cdi=ALL-UNNAMED
+                                    --add-opens org.eclipse.yasson/org.eclipse.yasson.defaultmapping.specific=ALL-UNNAMED
                                     --add-exports org.eclipse.yasson/org.eclipse.yasson.internal.cdi=java.naming
                                 </argLine>
                             </configuration>
