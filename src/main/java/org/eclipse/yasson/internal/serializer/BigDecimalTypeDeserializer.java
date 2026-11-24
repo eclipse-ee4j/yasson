@@ -39,20 +39,17 @@ public class BigDecimalTypeDeserializer extends AbstractNumberDeserializer<BigDe
 
     @Override
     public BigDecimal deserialize(String jsonValue, Unmarshaller unmarshaller, Type rtType) {
-        return deserializeFormatted(jsonValue, false, unmarshaller.getJsonbContext())
-                .map(num -> {
-                    if (num instanceof BigDecimal) {
-                        return (BigDecimal) num;
-                    }
-                    return new BigDecimal(num.toString());
-                })
-                .orElseGet(() -> {
-                    try {
-                        return new BigDecimal(jsonValue);
-                    } catch (NumberFormatException e) {
-                        throw new JsonbException(Messages.getMessage(MessageKeys.DESERIALIZE_VALUE_ERROR,
-                                                                     BigDecimal.class));
-                    }
-                });
+        BigNumberLimits limits = new BigNumberLimits(unmarshaller.getJsonbContext().getConfigProperties());
+        // check before any number format parsing is attempted
+        limits.checkLength(jsonValue);
+        try {
+            // Custom number format: DecimalFormat yields a Long/Double, so the scale is naturally bounded.
+            // Otherwise: parse the raw value, enforcing the scale limit.
+            return deserializeFormatted(jsonValue, false, unmarshaller.getJsonbContext())
+                    .map(num -> new BigDecimal(num.toString()))
+                    .orElseGet(() -> limits.parseBigDecimal(jsonValue));
+        } catch (NumberFormatException e) {
+            throw new JsonbException(Messages.getMessage(MessageKeys.DESERIALIZE_VALUE_ERROR, BigDecimal.class), e);
+        }
     }
 }

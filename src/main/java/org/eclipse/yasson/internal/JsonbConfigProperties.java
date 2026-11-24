@@ -14,6 +14,8 @@
 
 package org.eclipse.yasson.internal;
 
+import java.security.AccessController;
+import java.security.PrivilegedAction;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
@@ -24,6 +26,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -303,6 +306,22 @@ public class JsonbConfigProperties {
             }
         }
         return getConfigProperty(propertyName, Integer.class, defaultValue);
+    }
+
+
+    private <T> T getConfigProperty(String propertyName, Class<T> propertyType, T defaultValue) {
+        Objects.requireNonNull(defaultValue, "Default value cannot be null");
+        Optional<Object> property = jsonbConfig.getProperty(propertyName);
+        if (property.isPresent()) {
+            Object value = property.get();
+            if (!propertyType.isInstance(value)) {
+                throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
+                                                             propertyName,
+                                                             propertyType.getSimpleName()));
+            }
+            return propertyType.cast(value);
+        }
+        return defaultValue;
     }
 
     /**
