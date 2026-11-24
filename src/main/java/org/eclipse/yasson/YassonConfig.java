@@ -122,7 +122,7 @@ public class YassonConfig extends JsonbConfig {
      * This includes values deserialized into {@link Number} or {@link Object} targets, 
      * which are represented as {@link java.math.BigDecimal}.
      * <p>
-     * A number exceeding the limit causes a {@link jakarta.json.bind.JsonbException}.
+     * A number exceeding the limit causes a {@link javax.json.bind.JsonbException}.
      * <p>
      * Can also be set using the system property {@value #MAX_BIG_NUMBER_LENGTH}, which takes precedence.
      *
@@ -144,7 +144,7 @@ public class YassonConfig extends JsonbConfig {
      * Applies to {@link java.math.BigDecimal}, {@link Number} and {@link Object} targets. 
      * It does not apply to {@link java.math.BigInteger} targets, which cannot have a scale.
      * <p>
-     * A number exceeding the limit causes a {@link jakarta.json.bind.JsonbException}.
+     * A number exceeding the limit causes a {@link javax.json.bind.JsonbException}.
      * <p>
      * Can also be set using the system property {@value #MAX_BIG_NUMBER_SCALE}, which takes precedence.
      *

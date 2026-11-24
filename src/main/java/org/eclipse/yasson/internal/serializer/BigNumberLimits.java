@@ -15,7 +15,7 @@ package org.eclipse.yasson.internal.serializer;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
-import jakarta.json.bind.JsonbException;
+import javax.json.bind.JsonbException;
 
 import org.eclipse.yasson.internal.JsonbConfigProperties;
 import org.eclipse.yasson.internal.properties.MessageKeys;
