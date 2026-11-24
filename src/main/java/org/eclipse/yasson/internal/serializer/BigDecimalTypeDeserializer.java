@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2016, 2019 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -39,7 +40,12 @@ public class BigDecimalTypeDeserializer extends AbstractNumberDeserializer<BigDe
     @Override
     public BigDecimal deserialize(String jsonValue, Unmarshaller unmarshaller, Type rtType) {
         return deserializeFormatted(jsonValue, false, unmarshaller.getJsonbContext())
-                .map(num -> new BigDecimal(num.toString()))
+                .map(num -> {
+                    if (num instanceof BigDecimal) {
+                        return (BigDecimal) num;
+                    }
+                    return new BigDecimal(num.toString());
+                })
                 .orElseGet(() -> {
                     try {
                         return new BigDecimal(jsonValue);
