@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import jakarta.json.bind.JsonbException;
+import javax.json.bind.JsonbException;
 
 import org.eclipse.yasson.internal.JsonbConfigProperties;
 

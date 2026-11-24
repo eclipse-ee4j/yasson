@@ -493,6 +493,7 @@
                                     --add-opens org.eclipse.yasson/org.eclipse.yasson.internal.cdi=ALL-UNNAMED
                                     --add-opens org.eclipse.yasson/org.eclipse.yasson.defaultmapping.specific=ALL-UNNAMED
                                     --add-exports org.eclipse.yasson/org.eclipse.yasson.internal.cdi=java.naming
+                                    --add-opens java.base/java.lang=ALL-UNNAMED
                                 </argLine>
                             </configuration>
                         </execution>
