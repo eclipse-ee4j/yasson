@@ -21,12 +21,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.json.bind.JsonbException;
+import jakarta.json.bind.annotation.JsonbTypeAdapter;
 
 import org.eclipse.yasson.internal.ComponentMatcher;
 import org.eclipse.yasson.internal.JsonbContext;
@@ -45,16 +47,36 @@ import org.eclipse.yasson.internal.serializer.types.ObjectTypeSerializer;
 import org.eclipse.yasson.internal.serializer.types.TypeSerializers;
 
 /**
- * Create or obtain already created type serializer.
+ * Builds serializer chains for one {@link JsonbContext}. A chain describes how to write a value,
+ * including how to write its property name and what to do when the value is null.
+ *
+ * <p>There are three ways into resolution:
+ * <ul>
+ * <li>{@link #serializerChain(Type, boolean, boolean)} starts with the caller's type and its class customization.</li>
+ * <li>{@link #memberSerializer} resolves a property, element, or map key against its enclosing generic types.
+ * A declared member such as {@code Object payload} can defer the choice of serializer.</li>
+ * <li>{@link #serializerChainRuntime} completes that deferred choice when the value's class is known.</li>
+ * </ul>
+ *
+ * <p>Start at {@link #resolve} when changing precedence. Start at {@link #structural} when adding a
+ * container or bean shape. A serializer that captures a property's null policy belongs to that use
+ * of the type: two properties of the same Java type can require different JSON for a null value.
  */
 public class SerializationModelCreator {
 
-    private final Map<Type, ModelSerializer> explicitChain = new ConcurrentHashMap<>();
-    private final Map<Type, ModelSerializer> dynamicChain = new ConcurrentHashMap<>();
+    /** Complete root chains for calls with root semantics and adapter lookup enabled. */
+    private final Map<Type, ModelSerializer> roots = new ConcurrentHashMap<>();
+
+    /** Bean bodies keyed by a snapshot of their type path. See {@link #beanBody}. */
+    private final Map<List<Type>, ModelSerializer> beanBodies = new ConcurrentHashMap<>();
+
+    private enum Entry { WHOLE, MEMBER }
+    private enum Shape { COLLECTION, MAP, ARRAY, GENERIC_ARRAY, OPTIONAL, BEAN }
+
     private final JsonbContext jsonbContext;
 
     /**
-     * Create new instance.
+     * Creates the resolver and its caches for the supplied binding context.
      *
      * @param jsonbContext jsonb context
      */
@@ -63,7 +85,7 @@ public class SerializationModelCreator {
     }
 
     /**
-     * Wrap {@link ModelSerializer} in the common set of serializers.
+     * Handles null values before delegating non-null values through {@link KeyWriter}.
      *
      * @param modelSerializer serializer to be wrapped
      * @param customization   component customization
@@ -78,24 +100,41 @@ public class SerializationModelCreator {
     }
 
     /**
-     * Create new {@link ModelSerializer} of the given type.
+     * Resolves a type starting with fresh ancestry. A complete root request can reuse the same
+     * serializer on subsequent calls within this binding context.
      *
      * @param type               type to be serialized
      * @param rootValue          whether it is a root value
-     * @param resolveRootAdapter whether to resolve root adapter
+     * @param resolveRootAdapter whether an adapter may handle this type on the first resolution step
      * @return type model serializer
      */
     public ModelSerializer serializerChain(Type type, boolean rootValue, boolean resolveRootAdapter) {
-        Class<?> rawType = ReflectionUtils.getRawType(type);
-        ClassModel classModel = jsonbContext.getMappingContext().getOrCreateClassModel(rawType);
+        if (rootValue && resolveRootAdapter) {
+            ModelSerializer existing = roots.get(type);
+            if (existing != null) {
+                return existing;
+            }
+            ModelSerializer built = wholeType(type, true, true, List.of());
+            existing = roots.putIfAbsent(type, built);
+            return existing == null ? built : existing;
+        }
+        return wholeType(type, rootValue, resolveRootAdapter, List.of());
+    }
+
+    private ModelSerializer wholeType(Type type, boolean rootValue, boolean allowAdapter, List<Type> adapters) {
+        ClassCustomization customization = classCustomization(ReflectionUtils.getRawType(type));
         LinkedList<Type> chain = new LinkedList<>();
-        return serializerChain(chain, type, classModel.getClassCustomization(), rootValue, false, resolveRootAdapter);
+        chain.add(type);
+        return resolve(Entry.WHOLE, chain, type, customization, rootValue, false, allowAdapter, adapters);
     }
 
     /**
-     * Create new {@link ModelSerializer} of the given type.
+     * Resolves a value encountered by {@link ObjectTypeSerializer}. If the last declared type
+     * is parameterized and has the same raw class as the value, its type arguments guide
+     * member resolution. An adapter targeting {@code Object} can reach this method with
+     * empty ancestry. In that case the runtime type supplies the starting point.
      *
-     * @param chain                 chain of types used before the one currently processed
+     * @param chain                 build-local copy of the declared ancestry, possibly empty
      * @param type                  type to be serialized
      * @param propertyCustomization component customization
      * @param rootValue             whether it is a root value
@@ -110,15 +149,12 @@ public class SerializationModelCreator {
         if (chain.contains(type)) {
             return new CyclicReferenceSerializer(type);
         }
-        //If the class instance and class of the field are the same and there has been generics specified for this field,
-        //we need to use those instead of raw type.
         Class<?> rawType = ReflectionUtils.getRawType(type);
         Customization customization = runtimeTypeCustomization(rawType, propertyCustomization);
-        Class<?> rawLast = ReflectionUtils.getRawType(chain.getLast());
-        if (rawLast.equals(rawType)) {
-            return serializerChainInternal(chain, chain.getLast(), customization, rootValue, isKey, true);
+        if (!chain.isEmpty() && ReflectionUtils.getRawType(chain.getLast()).equals(rawType)) {
+            return resolve(Entry.WHOLE, chain, chain.getLast(), customization, rootValue, isKey, true, List.of());
         }
-        return serializerChainInternal(chain, type, customization, rootValue, isKey, true);
+        return serializerChain(chain, type, customization, rootValue, isKey, true);
     }
 
     /**
@@ -139,9 +175,10 @@ public class SerializationModelCreator {
                 && (declared.getSerializerBinding() != null || declared.getSerializeAdapterBinding() != null)) {
             return customization;
         }
-        ClassCustomization classCustomization = jsonbContext.getMappingContext()
-                .getOrCreateClassModel(runtimeType)
-                .getClassCustomization();
+        if (!runtimeType.isAnnotationPresent(JsonbTypeAdapter.class)) {
+            return customization;
+        }
+        ClassCustomization classCustomization = classCustomization(runtimeType);
         return classCustomization.getSerializeAdapterBinding() != null ? classCustomization : customization;
     }
 
@@ -156,74 +193,155 @@ public class SerializationModelCreator {
         }
         try {
             chain.add(type);
-            return serializerChainInternal(chain, type, propertyCustomization, rootValue, isKey, resolveRootAdapter);
+            return resolve(Entry.WHOLE, chain, type, propertyCustomization, rootValue, isKey, resolveRootAdapter, List.of());
         } finally {
             chain.removeLast();
         }
     }
 
-    private ModelSerializer serializerChainInternal(LinkedList<Type> chain,
-                                                    Type type,
-                                                    Customization propertyCustomization,
-                                                    boolean rootValue,
-                                                    boolean isKey,
-                                                    boolean resolveRootAdapter) {
-        if (explicitChain.containsKey(type)) {
-            return explicitChain.get(type);
-        }
-        Class<?> rawType = ReflectionUtils.getRawType(type);
-        Optional<ModelSerializer> serializerBinding = userSerializer(type,
-                                                                     (ComponentBoundCustomization) propertyCustomization);
-        if (serializerBinding.isPresent()) {
-            return serializerBinding.get();
-        }
-        if (resolveRootAdapter) {
-            Optional<AdapterBinding> maybeAdapter = adapterBinding(type, (ComponentBoundCustomization) propertyCustomization);
-            if (maybeAdapter.isPresent()) {
-                AdapterBinding adapterBinding = maybeAdapter.get();
-                Type toType = adapterBinding.getToType();
-                Class<?> rawToType = ReflectionUtils.getRawType(toType);
-                ModelSerializer typeSerializer = TypeSerializers
-                        .getTypeSerializer(rawToType, propertyCustomization, jsonbContext);
-                if (typeSerializer == null) {
-                    typeSerializer = serializerChain(toType, rootValue, !type.equals(toType));
-                }
-                AdapterSerializer adapterSerializer = new AdapterSerializer(adapterBinding, typeSerializer);
-                RecursionChecker recursionChecker = new RecursionChecker(adapterSerializer);
-                NullSerializer nullSerializer = new NullSerializer(recursionChecker, propertyCustomization, jsonbContext);
-                explicitChain.put(type, nullSerializer);
-                return nullSerializer;
-            }
-        }
-
-        ModelSerializer typeSerializer = null;
-        if (!Object.class.equals(rawType)) {
-            typeSerializer = TypeSerializers.getTypeSerializer(chain, rawType, propertyCustomization, jsonbContext, isKey);
-        }
-        if (typeSerializer != null) {
-            if (jsonbContext.getConfigProperties().isStrictIJson() && rootValue) {
-                throw new JsonbException(Messages.getMessage(MessageKeys.IJSON_ENABLED_SINGLE_VALUE));
-            }
-            return typeSerializer;
-        }
-        ClassModel classModel = jsonbContext.getMappingContext().getOrCreateClassModel(rawType);
-        if (Collection.class.isAssignableFrom(rawType)) {
-            return createCollectionSerializer(chain, type, propertyCustomization);
-        } else if (Map.class.isAssignableFrom(rawType)) {
-            return createMapSerializer(chain, type, propertyCustomization);
-        } else if (rawType.isArray()) {
-            return createArraySerializer(chain, rawType, propertyCustomization);
-        } else if (type instanceof GenericArrayType) {
-            return createGenericArraySerializer(chain, type, propertyCustomization);
-        } else if (Optional.class.equals(rawType)) {
-            return createOptionalSerializer(chain, type, propertyCustomization, isKey);
-        }
-        return createObjectSerializer(chain, type, classModel);
+    private ClassCustomization classCustomization(Class<?> raw) {
+        return jsonbContext.getMappingContext().getClassCustomization(raw);
     }
 
-    private ModelSerializer createObjectSerializer(LinkedList<Type> chain,
-                                                   Type type,
-                                                   ClassModel classModel) {
+    /**
+     * Selects the first applicable handler: user serializer, permitted adapter, built-in serializer,
+     * then structural serialization. {@link ComponentMatcher} chooses among bindings within a category.
+     * An {@code Object} member can use the dynamic built-in to discover its runtime class. Whole-type
+     * resolution skips that built-in for {@code Object} so dispatch can terminate.
+     *
+     * @param entry whether the type is being resolved as a whole value or as a declared member
+     * @param chain generic and recursive type ancestry for this build
+     * @param type type to resolve, including any available type arguments
+     * @param customization settings applicable at this use of the type
+     * @param root whether root-value restrictions such as strict I-JSON apply
+     * @param key whether the result writes a map key
+     * @param allowAdapter whether adapter selection is enabled at this step
+     * @param adapters source types already expanded in the current sequence of declared adapter targets
+     * @return serializer for this use of the type
+     */
+    private ModelSerializer resolve(Entry entry, LinkedList<Type> chain, Type type, Customization customization,
+                                    boolean root, boolean key, boolean allowAdapter, List<Type> adapters) {
+        Class<?> raw = ReflectionUtils.getRawType(type);
+        ComponentBoundCustomization bindings = (ComponentBoundCustomization) customization;
+        Optional<ModelSerializer> user = userSerializer(type, bindings);
+        if (user.isPresent()) {
+            return user.get();
+        }
+        if (allowAdapter) {
+            Optional<AdapterBinding> binding = adapterBinding(type, bindings);
+            if (binding.isPresent()) {
+                return adapted(entry, type, customization, root, adapters, binding.get());
+            }
+        }
+        if (entry == Entry.MEMBER || raw != Object.class) {
+            ModelSerializer builtin = TypeSerializers.getTypeSerializer(chain, raw, customization, jsonbContext, key);
+            if (builtin != null) {
+                if (root && jsonbContext.getConfigProperties().isStrictIJson()) {
+                    throw new JsonbException(Messages.getMessage(MessageKeys.IJSON_ENABLED_SINGLE_VALUE));
+                }
+                return !key && builtin instanceof ObjectTypeSerializer
+                        ? new NullSerializer(builtin, customization, jsonbContext) 
+                        : builtin;
+            }
+        }
+        if (entry == Entry.MEMBER) {
+            if (Modifier.isFinal(raw.getModifiers()) || Collection.class.isAssignableFrom(raw) || Map.class.isAssignableFrom(raw)) {
+                if (chain.contains(type)) {
+                    return key 
+                            ? new CyclicReferenceSerializer(type)
+                            : new NullSerializer(new CyclicReferenceSerializer(type), customization, jsonbContext);
+                }
+                chain.add(type);
+                try {
+                    return structural(chain, type, raw, customization, key);
+                } finally {
+                    chain.removeLast();
+                }
+            }
+            return dynamicMember(chain, type, raw, customization, key);
+        }
+        return structural(chain, type, raw, customization, key);
+    }
+
+    /**
+     * Builds the delegate for an adapter's declared target. A built-in target supplies its delegate
+     * directly. For other targets, follow the conversion with fresh generic ancestry and carry the
+     * adapter source types forward. Revisiting a source in that sequence (for example,
+     * {@code A -> B -> C -> A}) raises {@link JsonbException}. A same-type conversion disables
+     * adapter lookup for the target step so the converted value can use its ordinary representation.
+     *
+     * <p>A target declared as {@code Object} delegates to runtime dispatch. The declared-target path
+     * only describes conversions followed while building the chain.
+     */
+    private ModelSerializer adapted(Entry entry, Type type, Customization customization, boolean root,
+                                    List<Type> adapters, AdapterBinding binding) {
+        Type target = binding.getToType();
+        ModelSerializer delegate = TypeSerializers.getTypeSerializer(ReflectionUtils.getRawType(target), customization, jsonbContext);
+        if (delegate == null) {
+            if (adapters.contains(type)) {
+                throw new JsonbException(Messages.getMessage(MessageKeys.CYCLIC_ADAPTER, adapters, type));
+            }
+            List<Type> next = new ArrayList<>(adapters);
+            next.add(type);
+            delegate = wholeType(target, root, !type.equals(target), next);
+        }
+        ModelSerializer adapted = new AdapterSerializer(binding, delegate);
+        return new NullSerializer(entry == Entry.WHOLE ? new RecursionChecker(adapted) : adapted, customization, jsonbContext);
+    }
+
+    private static Shape shape(Type type, Class<?> raw) {
+        if (Collection.class.isAssignableFrom(raw)) {
+            return Shape.COLLECTION;
+        }
+        if (Map.class.isAssignableFrom(raw)) {
+            return Shape.MAP;
+        }
+        if (type instanceof GenericArrayType) {
+            return Shape.GENERIC_ARRAY;
+        }
+        if (raw.isArray()) {
+            return Shape.ARRAY;
+        }
+        if (raw == Optional.class) {
+            return Shape.OPTIONAL;
+        }
+        return Shape.BEAN;
+    }
+
+    private ModelSerializer structural(LinkedList<Type> chain, Type type, Class<?> raw, Customization customization, boolean key) {
+        return switch (shape(type, raw)) {
+        case COLLECTION -> createCollectionSerializer(chain, type, customization);
+        case MAP -> createMapSerializer(chain, type, customization);
+        case ARRAY -> createArraySerializer(chain, raw, customization);
+        case GENERIC_ARRAY -> createGenericArraySerializer(chain, type, customization);
+        case OPTIONAL -> createOptionalSerializer(chain, type, customization, key);
+        case BEAN -> new NullSerializer(beanBody(chain, raw), customization, jsonbContext);
+        };
+    }
+
+    /**
+     * Obtains the serializer for the contents of a bean. The path includes the bean type and
+     * its ancestors because resolving a generic property or encountering a recursive type can
+     * depend on how the builder reached this bean. {@link #structural} applies the enclosing
+     * property's null handling after this lookup.
+     *
+     * <p>Build before publishing: resolving the bean's members can re-enter this cache for a
+     * different path. Concurrent builders may do duplicate work. The first completed body
+     * published for the path is the one all callers reuse.
+     */
+    private ModelSerializer beanBody(LinkedList<Type> chain, Class<?> raw) {
+        List<Type> path = List.copyOf(chain);
+        ModelSerializer existing = beanBodies.get(path);
+        if (existing != null) {
+            return existing;
+        }
+        ClassModel model = jsonbContext.getMappingContext().getOrCreateClassModel(raw);
+        ModelSerializer built = createObjectSerializer(chain, model);
+        existing = beanBodies.putIfAbsent(path, built);
+        return existing == null ? built : existing;
+    }
+
+    private ModelSerializer createObjectSerializer(LinkedList<Type> chain, ClassModel classModel) {
         LinkedHashMap<String, ModelSerializer> propertySerializers = new LinkedHashMap<>();
         TypeInheritanceConfiguration typeInheritanceConfiguration = classModel.getClassCustomization().getPolymorphismConfig();
         if (typeInheritanceConfiguration != null) {
@@ -242,11 +360,7 @@ public class SerializationModelCreator {
         ModelSerializer objectSerializer = new ObjectSerializer(propertySerializers);
         RecursionChecker recursionChecker = new RecursionChecker(objectSerializer);
         KeyWriter keyWriter = new KeyWriter(recursionChecker);
-        NullVisibilitySwitcher nullVisibilitySwitcher = new NullVisibilitySwitcher(false, keyWriter);
-        NullSerializer nullSerializer = new NullSerializer(nullVisibilitySwitcher, classModel.getClassCustomization(),
-                                                           jsonbContext);
-        explicitChain.put(type, nullSerializer);
-        return nullSerializer;
+        return new NullVisibilitySwitcher(false, keyWriter);
     }
 
     private void addPolymorphismProperty(TypeInheritanceConfiguration typeInheritanceConfiguration,
@@ -313,8 +427,8 @@ public class SerializationModelCreator {
                 : Object.class;
         Type resolvedKey = ReflectionUtils.resolveType(chain, colType);
         Class<?> rawClass = ReflectionUtils.getRawType(resolvedKey);
-        ClassModel classModel = jsonbContext.getMappingContext().getOrCreateClassModel(rawClass);
-        ModelSerializer typeSerializer = memberSerializer(chain, colType, classModel.getClassCustomization(), false);
+        ClassCustomization memberCustomization = classCustomization(rawClass);
+        ModelSerializer typeSerializer = memberSerializer(chain, colType, memberCustomization, false);
         CollectionSerializer collectionSerializer = new CollectionSerializer(typeSerializer);
         KeyWriter keyWriter = new KeyWriter(collectionSerializer);
         NullVisibilitySwitcher nullVisibilitySwitcher = new NullVisibilitySwitcher(true, keyWriter);
@@ -332,8 +446,8 @@ public class SerializationModelCreator {
         Class<?> rawClass = ReflectionUtils.getRawType(resolvedKey);
         ModelSerializer keySerializer = memberSerializer(chain, keyType, ClassCustomization.empty(), true);
         Type resolvedValue = ReflectionUtils.resolveType(chain, valueType);
-        ClassModel valueClassModel = jsonbContext.getMappingContext().getOrCreateClassModel(ReflectionUtils.getRawType(resolvedValue));
-        ModelSerializer valueSerializer = memberSerializer(chain, valueType, valueClassModel.getClassCustomization(), false);
+        ClassCustomization memberCustomization = classCustomization(ReflectionUtils.getRawType(resolvedValue));
+        ModelSerializer valueSerializer = memberSerializer(chain, valueType, memberCustomization, false);
         MapSerializer mapSerializer = MapSerializer.create(rawClass, keySerializer, valueSerializer, jsonbContext);
         KeyWriter keyWriter = new KeyWriter(mapSerializer);
         NullVisibilitySwitcher nullVisibilitySwitcher = new NullVisibilitySwitcher(true, keyWriter);
@@ -344,8 +458,8 @@ public class SerializationModelCreator {
                                                   Class<?> raw,
                                                   Customization propertyCustomization) {
         Class<?> arrayComponent = raw.getComponentType();
-        ClassModel classModel = jsonbContext.getMappingContext().getOrCreateClassModel(arrayComponent);
-        ModelSerializer modelSerializer = memberSerializer(chain, arrayComponent, classModel.getClassCustomization(), false);
+        ClassCustomization memberCustomization = classCustomization(arrayComponent);
+        ModelSerializer modelSerializer = memberSerializer(chain, arrayComponent, memberCustomization, false);
         ModelSerializer arraySerializer = ArraySerializer.create(raw, jsonbContext, modelSerializer);
         KeyWriter keyWriter = new KeyWriter(arraySerializer);
         NullVisibilitySwitcher nullVisibilitySwitcher = new NullVisibilitySwitcher(true, keyWriter);
@@ -357,8 +471,8 @@ public class SerializationModelCreator {
                                                          Customization propertyCustomization) {
         Class<?> raw = ReflectionUtils.getRawType(type);
         Class<?> component = ReflectionUtils.getRawType(((GenericArrayType) type).getGenericComponentType());
-        ClassModel classModel = jsonbContext.getMappingContext().getOrCreateClassModel(component);
-        ModelSerializer modelSerializer = memberSerializer(chain, component, classModel.getClassCustomization(), false);
+        ClassCustomization memberCustomization = classCustomization(component);
+        ModelSerializer modelSerializer = memberSerializer(chain, component, memberCustomization, false);
         ModelSerializer arraySerializer = ArraySerializer.create(raw, jsonbContext, modelSerializer);
         KeyWriter keyWriter = new KeyWriter(arraySerializer);
         NullVisibilitySwitcher nullVisibilitySwitcher = new NullVisibilitySwitcher(true, keyWriter);
@@ -373,8 +487,8 @@ public class SerializationModelCreator {
                 ? ((ParameterizedType) type).getActualTypeArguments()[0]
                 : Object.class;
         Type resolvedOptType = ReflectionUtils.resolveType(chain, optType);
-        ClassModel classModel = jsonbContext.getMappingContext().getOrCreateClassModel(ReflectionUtils.getRawType(resolvedOptType));
-        ModelSerializer modelSerializer = memberSerializer(chain, optType, classModel.getClassCustomization(), isKey);
+        ClassCustomization memberCustomization = classCustomization(ReflectionUtils.getRawType(resolvedOptType));
+        ModelSerializer modelSerializer = memberSerializer(chain, optType, memberCustomization, isKey);
         return new OptionalSerializer(modelSerializer);
     }
 
@@ -383,69 +497,28 @@ public class SerializationModelCreator {
                                              Customization customization,
                                              boolean key) {
         Type resolved = ReflectionUtils.resolveType(chain, type);
-        Class<?> rawType = ReflectionUtils.getRawType(resolved);
+        return resolve(Entry.MEMBER, chain, resolved, customization, false, key, true, List.of());
+    }
 
-        Optional<ModelSerializer> serializerBinding = userSerializer(resolved,
-                                                                     (ComponentBoundCustomization) customization);
-        if (serializerBinding.isPresent()) {
-            return serializerBinding.get();
+    /**
+     * Builds a runtime dispatcher scoped to this member's customization and key/value position.
+     * A concrete declared class seeds the dispatcher with its own serializer. Other runtime
+     * classes are resolved on first use. Keep a snapshot of ancestry for that later call:
+     * the current build will unwind before a value is written.
+     */
+    private ModelSerializer dynamicMember(LinkedList<Type> chain, Type type, Class<?> raw, Customization customization, boolean key) {
+        ModelSerializer specific = Modifier.isAbstract(raw.getModifiers()) ? null
+                : serializerChain(chain, type, customization, false, key, true);
+        LinkedList<Type> ancestry = new LinkedList<>(chain);
+        if (!(type instanceof Class<?>)) {
+            ancestry.add(type);
         }
-        Optional<AdapterBinding> maybeAdapter = adapterBinding(resolved, (ComponentBoundCustomization) customization);
-        if (maybeAdapter.isPresent()) {
-            AdapterBinding adapterBinding = maybeAdapter.get();
-            Type toType = adapterBinding.getToType();
-            Class<?> rawToType = ReflectionUtils.getRawType(toType);
-            ModelSerializer typeSerializer = TypeSerializers.getTypeSerializer(rawToType, customization, jsonbContext);
-            if (typeSerializer == null) {
-                typeSerializer = serializerChain(toType, false, true);
-            }
-            AdapterSerializer adapterSerializer = new AdapterSerializer(adapterBinding, typeSerializer);
-            return new NullSerializer(adapterSerializer, customization, jsonbContext);
+        ObjectTypeSerializer dynamic = (ObjectTypeSerializer) TypeSerializers.getTypeSerializer(
+                ancestry, Object.class, customization, jsonbContext, key);
+        if (specific != null) {
+            dynamic.addSpecificSerializer(raw, specific);
         }
-        ModelSerializer typeSerializer = TypeSerializers.getTypeSerializer(chain, rawType, customization, jsonbContext, key);
-        if (typeSerializer == null) {
-            //Final classes dont have any child classes. It is safe to assume that there will be instance of that specific class.
-            boolean isFinal = Modifier.isFinal(rawType.getModifiers());
-            if (isFinal
-                    || Collection.class.isAssignableFrom(rawType)
-                    || Map.class.isAssignableFrom(rawType)) {
-                return serializerChain(chain, resolved, customization, false, key, true);
-            } else {
-                if (dynamicChain.containsKey(resolved)) {
-                    return dynamicChain.get(resolved);
-                }
-                boolean isAbstract = Modifier.isAbstract(rawType.getModifiers());
-                ModelSerializer specificTypeSerializer = null;
-                if (!isAbstract && !rawType.equals(Object.class)) {
-                    if (explicitChain.containsKey(resolved)) {
-                        specificTypeSerializer = explicitChain.get(resolved);
-                    } else {
-                        specificTypeSerializer = serializerChain(chain, resolved, customization, false, key, true);
-                    }
-                }
-                //Needs to be dynamically resolved with special cache since possible inheritance problem.
-                if (resolved instanceof Class) {
-                    typeSerializer = TypeSerializers.getTypeSerializer(chain, Object.class, customization, jsonbContext, key);
-                } else {
-                    chain.add(resolved);
-                    typeSerializer = TypeSerializers.getTypeSerializer(chain, Object.class, customization, jsonbContext, key);
-                    chain.removeLast();
-                }
-                if (specificTypeSerializer != null && typeSerializer instanceof ObjectTypeSerializer) {
-                    ((ObjectTypeSerializer) typeSerializer).addSpecificSerializer(rawType, specificTypeSerializer);
-                }
-                //Since typeSerializer is handled as Object currently, we need to wrap it with null checker (if it is not a key)
-                if (!key) {
-                    typeSerializer = new NullSerializer(typeSerializer, customization, jsonbContext);
-                }
-
-                dynamicChain.put(type, typeSerializer);
-            }
-        }
-        if (!key && typeSerializer instanceof ObjectTypeSerializer) {
-            typeSerializer = new NullSerializer(typeSerializer, customization, jsonbContext);
-        }
-        return typeSerializer;
+        return key ? dynamic : new NullSerializer(dynamic, customization, jsonbContext);
     }
 
     private Optional<ModelSerializer> userSerializer(Type type, ComponentBoundCustomization classCustomization) {

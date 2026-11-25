@@ -125,6 +125,18 @@ public enum MessageKeys {
      * String contains unpaired surrogate.
      */
     UNPAIRED_SURROGATE("unpairedSurrogate"),
+	/**
+	 * When two or more JsonbAdapters create a cycle
+	 * during serialziation graph creation.
+	 * For example: 
+	 *   - A1: B -> C
+	 *   - A2: C -> D
+	 *   - A3: D -> E
+	 *   - A4: E -> C
+	 * {0} List of adapaters involved in cycle, in this example [A2, A3, A4]
+	 * {1} The type that closed the cycle     , in this example C
+	 */
+    CYCLIC_ADAPTER("cyclicAdapter"),
     /**
      * An exception occurred while adapting object.
      */
