@@ -23,6 +23,7 @@ import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
 import jakarta.json.Json;
+import jakarta.json.JsonNumber;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
 import jakarta.json.bind.JsonbException;
@@ -88,6 +89,10 @@ public class BigNumberStressTest {
         public BigInteger value;
     }
 
+    public static class JsonNumberHolder {
+        public JsonNumber value;
+    }
+
     public static class BigDecimalListHolder {
         public List<BigDecimal> values;
     }
@@ -149,7 +154,8 @@ public class BigNumberStressTest {
                 dynamic("Map.class", () -> JSONB.fromJson(body, Map.class)),
                 dynamic("Object field", () -> JSONB.fromJson(body, ObjectHolder.class)),
                 dynamic("Number field", () -> JSONB.fromJson(body, NumberHolder.class)),
-                dynamic("BigDecimal field", () -> JSONB.fromJson(body, BigDecimalHolder.class))
+                dynamic("BigDecimal field", () -> JSONB.fromJson(body, BigDecimalHolder.class)),
+                dynamic("JsonNumber field", () -> JSONB.fromJson(body, JsonNumberHolder.class))
         );
     }
 
@@ -164,7 +170,8 @@ public class BigNumberStressTest {
         return Stream.of(
                 dynamic("Map.class", () -> JSONB.fromJson(body, Map.class)),
                 dynamic("BigDecimal field", () -> JSONB.fromJson(body, BigDecimalHolder.class)),
-                dynamic("BigInteger field", () -> JSONB.fromJson(body, BigIntegerHolder.class))
+                dynamic("BigInteger field", () -> JSONB.fromJson(body, BigIntegerHolder.class)),
+                dynamic("JsonNumber field", () -> JSONB.fromJson(body, JsonNumberHolder.class))
         );
     }
 
@@ -200,6 +207,8 @@ public class BigNumberStressTest {
                 dynamic("BigInteger root", () -> JSONB.fromJson(HUGE_INT, BigInteger.class)),
                 dynamic("BigDecimal root", () -> JSONB.fromJson(HUGE_INT, BigDecimal.class)),
                 dynamic("Number root", () -> JSONB.fromJson(HUGE_INT, Number.class)),
+                dynamic("JsonNumber field", () -> JSONB.fromJson(body, JsonNumberHolder.class)),
+                dynamic("JsonNumber root", () -> JSONB.fromJson(HUGE_INT, JsonNumber.class)),
                 dynamic("List of Object", () -> JSONB.fromJson("[" + HUGE_INT + "]", List.class)),
                 dynamic("List of BigDecimal",
                         () -> JSONB.fromJson("{\"values\":[" + HUGE_INT + "]}", BigDecimalListHolder.class)),
@@ -225,7 +234,9 @@ public class BigNumberStressTest {
                 dynamic("BigInteger field, integer", () -> JSONB.fromJson(bigInt, BigIntegerHolder.class)),
                 dynamic("BigDecimal field, integer", () -> JSONB.fromJson(bigInt, BigDecimalHolder.class)),
                 dynamic("BigDecimal field, decimal", () -> JSONB.fromJson(bigDec, BigDecimalHolder.class)),
-                dynamic("Number field, integer", () -> JSONB.fromJson(bigInt, NumberHolder.class))
+                dynamic("Number field, integer", () -> JSONB.fromJson(bigInt, NumberHolder.class)),
+                dynamic("JsonNumber field, integer", () -> JSONB.fromJson(bigInt, JsonNumberHolder.class)),
+                dynamic("JsonNumber field, decimal", () -> JSONB.fromJson(bigDec, JsonNumberHolder.class))
         );
     }
 
@@ -253,7 +264,11 @@ public class BigNumberStressTest {
                 () -> Assertions.assertThrows(JsonbException.class, () -> JSONB.fromJson(bare, Map.class),
                                               "Map bare"),
                 () -> Assertions.assertThrows(JsonbException.class, () -> JSONB.fromJson(quoted, BigIntegerHolder.class),
-                                              "BigInteger quoted")
+                                              "BigInteger quoted"),
+                () -> Assertions.assertThrows(JsonbException.class, () -> JSONB.fromJson(quoted, JsonNumberHolder.class),
+                                              "JsonNumber quoted"),
+                () -> Assertions.assertThrows(JsonbException.class, () -> JSONB.fromJson("\"" + digits + "\"", JsonNumber.class),
+                                              "JsonNumber root quoted")
         );
     }
 
@@ -278,6 +293,8 @@ public class BigNumberStressTest {
         Assertions.assertEquals(new BigInteger(int19), JSONB.fromJson(int19, BigInteger.class));
         Assertions.assertEquals(new BigDecimal(dec100), JSONB.fromJson("\"" + dec100 + "\"", BigDecimal.class));
         Assertions.assertEquals(new BigDecimal(dec100), JSONB.fromJson(dec100, Number.class));
+        Assertions.assertEquals(new BigDecimal(dec100), JSONB.fromJson(dec100, JsonNumber.class).bigDecimalValue());
+        Assertions.assertEquals(new BigDecimal(dec100), JSONB.fromJson("\"" + dec100 + "\"", JsonNumber.class).bigDecimalValue());
         Assertions.assertEquals(new BigDecimal(dec100), JSONB.fromJson("{\"k\":" + dec100 + "}", Map.class).get("k"));
     }
 

@@ -24,6 +24,7 @@ import org.eclipse.yasson.defaultmapping.generics.model.ScalarValueWrapper;
 
 import javax.json.bind.JsonbException;
 import javax.json.Json;
+import javax.json.JsonNumber;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 import javax.json.JsonWriter;
@@ -254,6 +255,10 @@ public class NumberTest {
         public Number value;
     }
 
+    public static class JsonNumberHolder {
+        public JsonNumber value;
+    }
+
     private static final String[] MALFORMED_NUMBERS = {"", " ", "abc", "1.2.3"};
 
     private static boolean hasNumberFormatCause(Throwable t) {
@@ -282,7 +287,8 @@ public class NumberTest {
         assertAll(
                 () -> assertMalformedRejected(BigIntegerHolder.class, BigInteger.class),
                 () -> assertMalformedRejected(BigDecimalHolder.class, BigDecimal.class),
-                () -> assertMalformedRejected(NumberHolder.class, Number.class));
+                () -> assertMalformedRejected(NumberHolder.class, Number.class),
+                () -> assertMalformedRejected(JsonNumberHolder.class, JsonNumber.class));
     }
 
     @Test
@@ -295,6 +301,8 @@ public class NumberTest {
             assertTrue(hasNumberFormatCause(e), "BigDecimal '" + malformed + "' has no NumberFormatException cause");
             e = assertThrows(JsonbException.class, () -> defaultJsonb.fromJson(json, Number.class));
             assertTrue(hasNumberFormatCause(e), "Number '" + malformed + "' has no NumberFormatException cause");
+            e = assertThrows(JsonbException.class, () -> defaultJsonb.fromJson(json, JsonNumber.class));
+            assertTrue(hasNumberFormatCause(e), "JsonNumber '" + malformed + "' has no NumberFormatException cause");
         }
     }
 }
