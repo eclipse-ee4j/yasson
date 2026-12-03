@@ -28,7 +28,7 @@
     
     <groupId>org.eclipse.yasson</groupId>
     <artifactId>yasson</artifactId>
-    <version>1.0.12-SNAPSHOT</version>
+    <version>1.0.12</version>
     <packaging>jar</packaging>
 
     <name>org.eclipse.yasson</name>
