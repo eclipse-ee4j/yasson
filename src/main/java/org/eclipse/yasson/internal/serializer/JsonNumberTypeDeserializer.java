@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2016, 2020 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -18,9 +19,12 @@ import java.math.BigDecimal;
 import jakarta.json.JsonBuilderFactory;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
+import jakarta.json.bind.JsonbException;
 
 import org.eclipse.yasson.internal.Unmarshaller;
 import org.eclipse.yasson.internal.model.customization.Customization;
+import org.eclipse.yasson.internal.properties.MessageKeys;
+import org.eclipse.yasson.internal.properties.Messages;
 
 /**
  * Deserializer for {@link JsonNumber} type.
@@ -40,6 +44,9 @@ public class JsonNumberTypeDeserializer extends AbstractValueTypeDeserializer<Js
 
     @Override
     protected JsonNumber deserialize(String jsonValue, Unmarshaller unmarshaller, Type rtType) {
+        BigNumberLimits limits = new BigNumberLimits(unmarshaller.getJsonbContext().getConfigProperties());
+        limits.checkLength(jsonValue);
+
         final JsonBuilderFactory factory = unmarshaller.getJsonbContext().getJsonProvider().createBuilderFactory(null);
         JsonObject jsonObject;
         try {
@@ -61,9 +68,14 @@ public class JsonNumberTypeDeserializer extends AbstractValueTypeDeserializer<Js
         } catch (NumberFormatException exception) {
         }
 
-        jsonObject = factory.createObjectBuilder()
-                .add(NUMBER, new BigDecimal(jsonValue))
-                .build();
-        return jsonObject.getJsonNumber(NUMBER);
+        try {
+            BigDecimal bigDecimal = limits.parseBigDecimal(jsonValue);
+            jsonObject = factory.createObjectBuilder()
+                    .add(NUMBER, bigDecimal)
+                    .build();
+            return jsonObject.getJsonNumber(NUMBER);
+        } catch (NumberFormatException e) {
+            throw new JsonbException(Messages.getMessage(MessageKeys.DESERIALIZE_VALUE_ERROR, JsonNumber.class), e);
+        }
     }
 }
