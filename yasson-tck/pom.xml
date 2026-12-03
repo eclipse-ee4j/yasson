@@ -26,7 +26,6 @@
 
         <!-- IMPL Versions -->
         <jsonb.tck.version>3.0.0</jsonb.tck.version> <!-- EE10 -->
-        <yasson.version>3.0.6-SNAPSHOT</yasson.version> <!-- EE10 --> 
 
         <!-- Test Versions -->
         <junit-jupiter.version>5.14.4</junit-jupiter.version> <!-- TODO update to Junit 6 when running on Java 17+ -->  
@@ -61,7 +60,7 @@
         <dependency>
             <groupId>org.eclipse.yasson</groupId>
             <artifactId>yasson</artifactId>
-            <version>${yasson.version}</version>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
