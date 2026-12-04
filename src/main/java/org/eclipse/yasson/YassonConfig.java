@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2019, 2022 IBM and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -56,6 +57,16 @@ public class YassonConfig extends JsonbConfig {
      * @see #withTimeInMillisAsAString(boolean)
      */
     public static final String DATE_TIME_IN_MILLIS_AS_A_STRING = "yasson.time-in-millis-as-a-string";
+
+    /**
+     * @see #withMaxBigNumberLength(int)
+     */
+    public static final String MAX_BIG_NUMBER_LENGTH = "yasson.max-big-number-length";
+
+    /**
+     * @see #withMaxBigNumberScale(int)
+     */
+    public static final String MAX_BIG_NUMBER_SCALE = "yasson.max-big-number-scale";
 
     /**
      * Property used to specify behaviour on deserialization when JSON document contains properties
@@ -139,6 +150,48 @@ public class YassonConfig extends JsonbConfig {
      */
     public YassonConfig withTimeInMillisAsAString(boolean value) {
         setProperty(DATE_TIME_IN_MILLIS_AS_A_STRING, value);
+        return this;
+    }
+
+    /**
+     * Limits the maximum number of characters of a JSON number (bare or quoted) that may be deserialized into a
+     * {@link java.math.BigDecimal} or {@link java.math.BigInteger}.
+     * <p>
+     * This includes values deserialized into {@link Number} or {@link Object} targets, 
+     * which are represented as {@link java.math.BigDecimal}.
+     * <p>
+     * A number exceeding the limit causes a {@link jakarta.json.bind.JsonbException}.
+     * <p>
+     * Can also be set using the system property {@value #MAX_BIG_NUMBER_LENGTH}, which takes precedence.
+     *
+     * @param maxLength maximum number of characters allowed. Default value is {@code 1100}.
+     * @return This YassonConfig instance
+     * @since 3.1.0
+     */
+    public YassonConfig withMaxBigNumberLength(int maxLength) {
+        setProperty(MAX_BIG_NUMBER_LENGTH, maxLength);
+        return this;
+    }
+
+    /**
+     * Limits the maximum absolute value of the scale of a {@link java.math.BigDecimal} created while deserializing
+     * a JSON number. A large scale is typically the result of a large exponent such as {@code 1E+999999999}, which
+     * is cheap to parse but expensive to later convert, for example with {@link java.math.BigDecimal#toBigInteger()}
+     * or {@link java.math.BigDecimal#toPlainString()}. 
+     * <p>
+     * Applies to {@link java.math.BigDecimal}, {@link Number} and {@link Object} targets. 
+     * It does not apply to {@link java.math.BigInteger} targets, which cannot have a scale.
+     * <p>
+     * A number exceeding the limit causes a {@link jakarta.json.bind.JsonbException}.
+     * <p>
+     * Can also be set using the system property {@value #MAX_BIG_NUMBER_SCALE}, which takes precedence.
+     *
+     * @param maxScale maximum absolute value of the scale allowed. Default value is {@code 100000}.
+     * @return This YassonConfig instance
+     * @since 3.1.0
+     */
+    public YassonConfig withMaxBigNumberScale(int maxScale) {
+        setProperty(MAX_BIG_NUMBER_SCALE, maxScale);
         return this;
     }
 
