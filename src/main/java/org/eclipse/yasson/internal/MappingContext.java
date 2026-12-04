@@ -37,7 +37,7 @@ public class MappingContext {
     private record ClassMetadata(JsonbAnnotatedElement<Class<?>> annotations, ClassCustomization customization) { }
 
     private final ConcurrentHashMap<Class<?>, ClassMetadata> metadata = new ConcurrentHashMap<>();
-	
+
     private final ClassParser classParser;
 
     /**

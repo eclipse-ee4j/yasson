@@ -240,14 +240,14 @@ public class SerializationModelCreator {
                     throw new JsonbException(Messages.getMessage(MessageKeys.IJSON_ENABLED_SINGLE_VALUE));
                 }
                 return !key && builtin instanceof ObjectTypeSerializer
-                        ? new NullSerializer(builtin, customization, jsonbContext) 
+                        ? new NullSerializer(builtin, customization, jsonbContext)
                         : builtin;
             }
         }
         if (entry == Entry.MEMBER) {
             if (Modifier.isFinal(raw.getModifiers()) || Collection.class.isAssignableFrom(raw) || Map.class.isAssignableFrom(raw)) {
                 if (chain.contains(type)) {
-                    return key 
+                    return key
                             ? new CyclicReferenceSerializer(type)
                             : new NullSerializer(new CyclicReferenceSerializer(type), customization, jsonbContext);
                 }
