@@ -15,8 +15,9 @@ package org.eclipse.yasson;
 
 /**
  * @deprecated Use {@link YassonConfig} instead
+ * TODO remove for 3.1.0 release?
  */
-@Deprecated
+@Deprecated(since = "1.0.6")
 public class YassonProperties {
 
     private YassonProperties() {
