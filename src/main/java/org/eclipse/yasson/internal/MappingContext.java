@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2015, 2023 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -32,6 +33,10 @@ public class MappingContext {
     private final JsonbContext jsonbContext;
 
     private final ConcurrentHashMap<Class<?>, ClassModel> classes = new ConcurrentHashMap<>();
+
+    private record ClassMetadata(JsonbAnnotatedElement<Class<?>> annotations, ClassCustomization customization) { }
+
+    private final ConcurrentHashMap<Class<?>, ClassMetadata> metadata = new ConcurrentHashMap<>();
 
     private final ClassParser classParser;
 
@@ -74,22 +79,35 @@ public class MappingContext {
         while (!newClassModels.isEmpty()) {
             Class<?> toParse = newClassModels.pop();
             parentClassModel = classes
-                    .computeIfAbsent(toParse, createParseClassModelFunction(parentClassModel, classParser, jsonbContext));
+                    .computeIfAbsent(toParse, createParseClassModelFunction(parentClassModel));
         }
         return classes.get(clazz);
     }
 
-    private static Function<Class<?>, ClassModel> createParseClassModelFunction(ClassModel parentClassModel,
-                                                                                ClassParser classParser,
-                                                                                JsonbContext jsonbContext) {
+    /** Class-level options without inspecting fields or constructing property models. */
+    public ClassCustomization getClassCustomization(Class<?> type) {
+        return type == null || type == Object.class ? ClassCustomization.empty() : metadata(type).customization();
+    }
+
+    private ClassMetadata metadata(Class<?> type) {
+        ClassMetadata existing = metadata.get(type);
+        if (existing != null) {
+            return existing;
+        }
+        // Resolve the parent outside the map callback.
+        ClassCustomization parent = getClassCustomization(type.getSuperclass());
+        return metadata.computeIfAbsent(type, raw -> {
+            var annotations = jsonbContext.getAnnotationIntrospector().collectAnnotations(raw);
+            var customization = jsonbContext.getAnnotationIntrospector().introspectCustomization(
+                    annotations, parent, jsonbContext.getConfigProperties().getPropertyNamingStrategy());
+            return new ClassMetadata(annotations, customization);
+        });
+    }
+
+    private Function<Class<?>, ClassModel> createParseClassModelFunction(ClassModel parentClassModel) {
         return aClass -> {
-            JsonbAnnotatedElement<Class<?>> clsElement = jsonbContext.getAnnotationIntrospector().collectAnnotations(aClass);
-            ClassCustomization customization = jsonbContext.getAnnotationIntrospector()
-                    .introspectCustomization(clsElement,
-                                             parentClassModel == null
-                                                     ? ClassCustomization.empty()
-                                                     : parentClassModel.getClassCustomization(),
-                                             jsonbContext.getConfigProperties().getPropertyNamingStrategy());
+            ClassMetadata info = metadata(aClass);
+            ClassCustomization customization = info.customization();
             //            PolymorphismSupport configPolymorphism = jsonbContext.getConfigProperties().getPolymorphismSupport();
 //            if (configPolymorphism != null) {
 //                customization = mergeConfigAndAnnotationPolymorphism(configPolymorphism,
@@ -102,7 +120,7 @@ public class MappingContext {
                                                       parentClassModel,
                                                       jsonbContext.getConfigProperties().getPropertyNamingStrategy());
             if (!BuiltInTypes.isKnownType(aClass)) {
-                classParser.parseProperties(newClassModel, clsElement);
+                classParser.parseProperties(newClassModel, info.annotations());
             }
             return newClassModel;
         };
