@@ -20,7 +20,7 @@ For the releases listed above, the Maven group ID is `org.eclipse.yasson` and th
 
 ## Limit nesting depth with Eclipse Parsson
 
-When Yasson binds JSON to `Object.class`, the JSON-P parser reads the structure and Yasson binds nested arrays to lists and nested objects to maps. In the case reported against Yasson 3.0.6, these binding calls recurse on the request thread. Parsson introduced a shared depth counter for arrays and objects in versions 1.0.4 and 1.1.3 on their respective release lines. The default threshold is 1,000. A thread can exhaust its Java stack before parsing reaches that limit. The available stack depends on the JVM's thread stack size, the application call path and the binding code invoked for each level. [Yasson issue #816](https://github.com/eclipse-ee4j/yasson/issues/816) and [Yasson's untyped deserializer](https://github.com/eclipse-ee4j/yasson/blob/3.0.6/src/main/java/org/eclipse/yasson/internal/deserializer/types/ObjectTypeDeserializer.java)
+When Yasson binds JSON to `Object.class`, the JSON-P parser reads the structure and Yasson binds nested arrays to lists and nested objects to maps. In the case reported against Yasson 3.0.6, these binding calls recurse on the request thread. Parsson introduced a shared depth counter for arrays and objects in versions 1.0.4 and 1.1.3 on their respective release lines. The default threshold is 1,000. A thread can exhaust its Java stack before parsing reaches that limit. The available stack depends on the JVM's thread stack size, the application call path, and the binding code invoked for each level. [Yasson issue #816](https://github.com/eclipse-ee4j/yasson/issues/816)
 
 If the application uses Parsson, set a positive depth limit at JVM startup. For example, an application with shallow request documents might evaluate this setting:
 
@@ -30,7 +30,7 @@ If the application uses Parsson, set a positive depth limit at JVM startup. For 
 
 Choose a value that accommodates the deepest valid request and leaves stack headroom on the actual request path. Parsson rejects further nesting when its depth counter **reaches** the configured value. Treat 64 as an example rejection threshold. [Parsson parser depth check](https://github.com/eclipse-ee4j/parsson/blob/1.1.9/impl/src/main/java/org/eclipse/parsson/JsonParserImpl.java)
 
-The system property supplies a JVM-wide default for Parsson contexts. An explicit Parsson factory setting takes precedence. In Yasson 3.0.6 and 3.0.7, putting this key in `JsonbConfig` does not forward it to the JSON-P parser factory. If the runtime supplies another JSON-P provider, consult that provider's configuration. [Parsson configuration lookup](https://github.com/eclipse-ee4j/parsson/blob/1.1.9/impl/src/main/java/org/eclipse/parsson/JsonContext.java) and [Yasson parser factory configuration](https://github.com/eclipse-ee4j/yasson/blob/3.0.7/src/main/java/org/eclipse/yasson/internal/JsonbContext.java)
+The system property supplies a JVM-wide default for Parsson contexts. An explicit Parsson factory setting takes precedence. In Yasson, putting this key in `JsonbConfig` does not forward it to the JSON-P parser factory. If the runtime supplies another JSON-P provider, consult that provider's configuration. [Parsson configuration lookup](https://github.com/eclipse-ee4j/parsson/blob/1.1.9/impl/src/main/java/org/eclipse/parsson/JsonContext.java).
 
 Verify the setting through the application's normal deserialization entry point, using its deployed JVM options, provider and target types. Check that the deepest supported document succeeds and that a small test document just beyond the chosen limit produces a controlled input error. Include arrays, objects and mixed nesting if the endpoint accepts all three. For an HTTP endpoint, map a depth-limit rejection to an appropriate client error. A lower limit mitigates the stack risk on the tested path. The numeric security fixes below do not change this nesting threshold.
 
@@ -60,7 +60,7 @@ Jakarta JSON Processing distinguishes a JSON number such as `12.50` from a JSON 
 
 **If your application also uses Parsson directly, configure numeric limits at both layers.** Keep the Yasson settings above for JSON-B binding. For direct JSON-P operations, set the following Parsson properties on the JSON-P factory your code uses, or supply them as JVM system properties at startup.
 
-| Parsson 1.1.9 property | Default | Where it applies |
+| Parsson property | Default | Where it applies |
 | --- | ---: | --- |
 | `org.eclipse.parsson.maxBigDecimalLength` | 1,100 | Limits the number of source characters Parsson parses into a `BigDecimal`. |
 | `org.eclipse.parsson.maxBigIntegerScale` | 100,000 | Limits the absolute scale of the source decimal when `JsonNumber.bigIntegerValue()` or `bigIntegerValueExact()` converts it to a `BigInteger`. |
