@@ -318,7 +318,9 @@ public class JsonbConfigProperties {
                     if (value < 1) {
                         throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_BELOW_MINIMUM,
                                                              YassonConfig.MAX_BIG_NUMBER_LENGTH, 1, value));
-            }});
+                    }
+                }
+            );
         } catch (NumberFormatException e) {
                 throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
                                                              YassonConfig.MAX_BIG_NUMBER_LENGTH,
@@ -333,7 +335,9 @@ public class JsonbConfigProperties {
                     if (value < 0) {
                         throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_BELOW_MINIMUM,
                                                              YassonConfig.MAX_BIG_NUMBER_SCALE, 0, value));
-            }});
+                    }
+                }
+            );
         } catch (NumberFormatException e) {
                 throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
                                                              YassonConfig.MAX_BIG_NUMBER_SCALE,
