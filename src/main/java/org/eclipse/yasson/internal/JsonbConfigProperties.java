@@ -194,21 +194,20 @@ public class JsonbConfigProperties {
     }
 
     private JsonbDateFormatter initDateFormatter(Locale locale, boolean isZeroTimeDefaulting) {
-        final String dateFormat = getGlobalConfigJsonbDateFormat();
+        final String dateFormat = getJsonbProperty(JsonbConfig.DATE_FORMAT, String.class, JsonbDateFormat.DEFAULT_FORMAT);
+        
         if (JsonbDateFormat.DEFAULT_FORMAT.equals(dateFormat) || JsonbDateFormat.TIME_IN_MILLIS.equals(dateFormat)) {
             return new JsonbDateFormatter(dateFormat, locale.toLanguageTag());
         }
+
         DateTimeFormatterBuilder builder = new DateTimeFormatterBuilder().appendPattern(dateFormat);
         if (isZeroTimeDefaulting) {
             builder.parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0);
             builder.parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0);
             builder.parseDefaulting(ChronoField.HOUR_OF_DAY, 0);
         }
+        
         return new JsonbDateFormatter(builder.toFormatter(locale), dateFormat, locale.toLanguageTag());
-    }
-
-    private String getGlobalConfigJsonbDateFormat() {
-        return getJsonbProperty(JsonbConfig.DATE_FORMAT, String.class, JsonbDateFormat.DEFAULT_FORMAT);
     }
 
     private Class<? extends Map> initDefaultMapImplType() {
