@@ -481,9 +481,13 @@ public class ComponentMatcher {
         }
         ParameterizedType parameterizedType = (ParameterizedType) type;
         for (Type typeArgument : parameterizedType.getActualTypeArguments()) {
-            if (!(typeArgument instanceof WildcardType)
-                    || ((WildcardType) typeArgument).getLowerBounds().length > 0
-                    || !Object.class.equals(((WildcardType) typeArgument).getUpperBounds()[0])) {
+            if (!(typeArgument instanceof WildcardType wildcard)) {
+                return type;
+            }
+            Type[] upperBounds = wildcard.getUpperBounds();
+            if (wildcard.getLowerBounds().length > 0
+                    || upperBounds.length == 0
+                    || !Object.class.equals(upperBounds[0])) {
                 return type;
             }
         }
