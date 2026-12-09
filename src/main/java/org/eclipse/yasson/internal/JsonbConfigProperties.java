@@ -14,8 +14,6 @@
 
 package org.eclipse.yasson.internal;
 
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 import java.util.Arrays;
@@ -30,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import jakarta.json.bind.JsonbConfig;
 import jakarta.json.bind.JsonbException;
@@ -51,6 +50,16 @@ import org.eclipse.yasson.internal.properties.Messages;
 
 /**
  * Resolved properties from JSONB config.
+ *
+ * <p>Properties that come from Jakarta JSON Binding Config must be set directly on the
+ * {@link JsonbConfig} element.
+ *
+ * <p>Properties that come from Yasson Config are resolved using the following order of precedence:
+ * <ol>
+ *   <li>Use property if set as a system property</li>
+ *   <li>Use property if set on {@link JsonbConfig} element</li>
+ *   <li>Use default property value if one is defined</li>
+ * </ol>
  */
 @SuppressWarnings("rawtypes")
 public class JsonbConfigProperties {
@@ -60,26 +69,32 @@ public class JsonbConfigProperties {
                    PropertyOrderStrategy.REVERSE, ReverseTreeMap.class,
                    PropertyOrderStrategy.ANY, HashMap.class);
 
+    private static final Consumer<Object> NO_VALIDATION = x -> {};
+
     private final JsonbConfig jsonbConfig;
-    private final PropertyVisibilityStrategy propertyVisibilityStrategy;
+
+    // --- Jsonb config properties ---
+    private final String binaryDataStrategy;
+    private final JsonbDateFormatter dateFormatter;
+    private final Class<?> defaultMapImplType;
+    private final Locale locale;
+    private final boolean nullable;
     private final PropertyNamingStrategy propertyNamingStrategy;
     private final PropertyOrdering propertyOrdering;
-    private final JsonbDateFormatter dateFormatter;
-    private final Locale locale;
-    private final String binaryDataStrategy;
-    private final boolean nullable;
-    private final boolean failOnUnknownProperties;
-    private final boolean strictIJson;
-    private final boolean zeroTimeDefaulting;
+    private final PropertyVisibilityStrategy propertyVisibilityStrategy;
     private final boolean requiredCreatorParameters;
+    private final boolean strictIJson;
+
+    // --- Yasson config properties ---
     private final boolean dateInMillisecondsAsString;
-    private final Map<Class<?>, Class<?>> userTypeMapping;
-    private final Class<?> defaultMapImplType;
-    private final JsonbSerializer<Object> nullSerializer;
     private final Set<Class<?>> eagerInitClasses;
+    private final boolean failOnUnknownProperties;
     private final boolean forceMapArraySerializerForNullKeys;
     private final int maxBigNumberLength;
     private final int maxBigNumberScale;
+    private final JsonbSerializer<Object> nullSerializer;
+    private final Map<Class<?>, Class<?>> userTypeMapping;
+    private final boolean zeroTimeDefaulting;
 
     /**
      * Creates new resolved JSONB config.
@@ -87,68 +102,132 @@ public class JsonbConfigProperties {
      * @param jsonbConfig jsonb config
      */
     public JsonbConfigProperties(JsonbConfig jsonbConfig) {
+        // prerequisite properties
         this.jsonbConfig = jsonbConfig;
-        this.binaryDataStrategy = initBinaryDataStrategy();
-        this.propertyNamingStrategy = initPropertyNamingStrategy();
-        this.propertyVisibilityStrategy = initPropertyVisibilityStrategy();
-        this.propertyOrdering = new PropertyOrdering(initOrderStrategy());
-        this.locale = initConfigLocale();
-        this.dateFormatter = initDateFormatter(this.locale);
-        this.nullable = initConfigNullable();
-        this.failOnUnknownProperties = initConfigFailOnUnknownProperties();
-        this.strictIJson = initStrictJson();
-        this.userTypeMapping = initUserTypeMapping();
-        this.zeroTimeDefaulting = initZeroTimeDefaultingForJavaTime();
+        this.locale = initConfigLocale(); // must be initialized before dateFormatter
+        this.strictIJson = initStrictJson(); // must be initialized before binaryDataStrategy
+        this.zeroTimeDefaulting = initZeroTimeDefaultingForJavaTime(); // must be initialized before dateFormatter
+
+        // Jsonb config properties
+        this.binaryDataStrategy = initBinaryDataStrategy(this.strictIJson);
+        this.dateFormatter = initDateFormatter(this.locale, this.zeroTimeDefaulting);
         this.defaultMapImplType = initDefaultMapImplType();
-        this.nullSerializer = initNullSerializer();
-        this.eagerInitClasses = initEagerInitClasses();
+        this.nullable = initConfigNullable();
+        this.propertyNamingStrategy = initPropertyNamingStrategy();
+        this.propertyOrdering = new PropertyOrdering(initOrderStrategy());
+        this.propertyVisibilityStrategy = initPropertyVisibilityStrategy();
         this.requiredCreatorParameters = initRequiredCreatorParameters();
-        this.forceMapArraySerializerForNullKeys = initForceMapArraySerializerForNullKeys();
+
+        // Yasson config properties
         this.dateInMillisecondsAsString = initDateInMillisecondsAsString();
+        this.eagerInitClasses = initEagerInitClasses();
+        this.failOnUnknownProperties = initConfigFailOnUnknownProperties();
+        this.forceMapArraySerializerForNullKeys = initForceMapArraySerializerForNullKeys();
         this.maxBigNumberLength = initMaxBigNumberLength();
         this.maxBigNumberScale = initMaxBigNumberScale();
+        this.nullSerializer = initNullSerializer();
+        this.userTypeMapping = initUserTypeMapping();
+    }
+
+    // --- Property resolution helpers ---
+
+    /**
+     * Resolves a Jakarta JSON Binding property. The property is only read from the {@link JsonbConfig};
+     * system properties are not consulted.
+     *
+     * @param <T>           property type
+     * @param propertyName  name of the property
+     * @param propertyType  expected type of the property value
+     * @param defaultValue  value used when the property is not set, must not be null
+     * @return configured value or the default value
+     * @throws JsonbException if the configured value is not an instance of the expected type
+     */
+    private <T> T getJsonbProperty(String propertyName, Class<T> propertyType, T defaultValue) {
+        Objects.requireNonNull(defaultValue, "Default value cannot be null");
+        return jsonbConfig.getProperty(propertyName)
+                .map(o -> castOrThrow(o, propertyName, propertyType))
+                .orElse(defaultValue);
+    }
+
+    /**
+     * Resolves a Yasson property. Order of precedence: system property, {@link JsonbConfig} property, default value.
+     *
+     * @param <T>           property type
+     * @param propertyName  name of the property
+     * @param propertyType  expected type of the value set on the {@link JsonbConfig}
+     * @param defaultValue  value used when the property is set nowhere
+     * @param coerce        converts the system property string value to the property type
+     * @param validate      validates the resolved value, throws {@link JsonbException} when invalid
+     * @return resolved and validated value
+     * @throws JsonbException if the {@link JsonbConfig} value has a wrong type or validation fails
+     */
+    private <T> T getYassonProperty(String propertyName,
+                                    Class<T> propertyType, T defaultValue,
+                                    Function<String, T> coerce, Consumer<? super T> validate) {
+
+        T value = Optional.ofNullable(System.getProperty(propertyName))   // 1. system property
+                .map(coerce)
+                .or(() -> jsonbConfig.getProperty(propertyName)           // 2. JsonbConfig property
+                            .map(o -> castOrThrow(o, propertyName, propertyType)))
+                .orElse(defaultValue);                                    // 3. default
+
+        validate.accept(value);
+        return value;
+    }
+
+    private static <T> T castOrThrow(Object value, String propertyName, Class<T> propertyType) {
+        if (!propertyType.isInstance(value)) {
+            throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
+                                                         propertyName,
+                                                         propertyType.getSimpleName()));
+        }
+        return propertyType.cast(value);
+    }
+
+    // --- init methods for Jsonb Config properties ---
+
+    private String initBinaryDataStrategy(boolean strictIJson) {
+        if (strictIJson) {
+            return BinaryDataStrategy.BASE_64_URL;
+        }
+        return getJsonbProperty(JsonbConfig.BINARY_DATA_STRATEGY, String.class, BinaryDataStrategy.BYTE);
+    }
+
+    private JsonbDateFormatter initDateFormatter(Locale locale, boolean isZeroTimeDefaulting) {
+        final String dateFormat = getJsonbProperty(JsonbConfig.DATE_FORMAT, String.class, JsonbDateFormat.DEFAULT_FORMAT);
+        
+        if (JsonbDateFormat.DEFAULT_FORMAT.equals(dateFormat) || JsonbDateFormat.TIME_IN_MILLIS.equals(dateFormat)) {
+            return new JsonbDateFormatter(dateFormat, locale.toLanguageTag());
+        }
+
+        DateTimeFormatterBuilder builder = new DateTimeFormatterBuilder().appendPattern(dateFormat);
+        if (isZeroTimeDefaulting) {
+            builder.parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0);
+            builder.parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0);
+            builder.parseDefaulting(ChronoField.HOUR_OF_DAY, 0);
+        }
+        
+        return new JsonbDateFormatter(builder.toFormatter(locale), dateFormat, locale.toLanguageTag());
     }
 
     private Class<? extends Map> initDefaultMapImplType() {
         //We need to get PropertyOrderStrategy again. This time, if was not set, use ANY to get proper map implementation.
         //This is intentional!
-        String propertyOrder = getConfigProperty(JsonbConfig.PROPERTY_ORDER_STRATEGY, String.class, PropertyOrderStrategy.ANY);
+        String propertyOrder = getJsonbProperty(JsonbConfig.PROPERTY_ORDER_STRATEGY, String.class, PropertyOrderStrategy.ANY);
         return PROPERTY_ORDER_STRATEGY_MAPS.getOrDefault(propertyOrder, HashMap.class);
     }
 
-    private boolean initZeroTimeDefaultingForJavaTime() {
-        return getConfigProperty(YassonConfig.ZERO_TIME_PARSE_DEFAULTING, Boolean.class, false);
+    /**
+     * Gets locale from {@link JsonbConfig}.
+     *
+     * @return Configured locale.
+     */
+    private Locale initConfigLocale() {
+        return getJsonbProperty(JsonbConfig.LOCALE, Locale.class, Locale.getDefault());
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<Class<?>, Class<?>> initUserTypeMapping() {
-        return getConfigProperty(YassonConfig.USER_TYPE_MAPPING, Map.class, Collections.emptyMap());
-    }
-
-    private JsonbDateFormatter initDateFormatter(Locale locale) {
-        final String dateFormat = getGlobalConfigJsonbDateFormat();
-        if (JsonbDateFormat.DEFAULT_FORMAT.equals(dateFormat) || JsonbDateFormat.TIME_IN_MILLIS.equals(dateFormat)) {
-            return new JsonbDateFormatter(dateFormat, locale.toLanguageTag());
-        }
-        DateTimeFormatterBuilder builder = new DateTimeFormatterBuilder().appendPattern(dateFormat);
-        if (isZeroTimeDefaulting()) {
-            builder.parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0);
-            builder.parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0);
-            builder.parseDefaulting(ChronoField.HOUR_OF_DAY, 0);
-        }
-        return new JsonbDateFormatter(builder.toFormatter(locale), dateFormat, locale.toLanguageTag());
-    }
-
-    private String getGlobalConfigJsonbDateFormat() {
-        return getConfigProperty(JsonbConfig.DATE_FORMAT, String.class, JsonbDateFormat.DEFAULT_FORMAT);
-    }
-
-    private Consumer<List<PropertyModel>> initOrderStrategy() {
-        return StrategiesProvider.getOrderingFunction(getPropertyOrderStrategy());
-    }
-
-    private String getPropertyOrderStrategy() {
-        return getConfigProperty(JsonbConfig.PROPERTY_ORDER_STRATEGY, String.class, PropertyOrderStrategy.LEXICOGRAPHICAL);
+    private boolean initConfigNullable() {
+        return getJsonbProperty(JsonbConfig.NULL_VALUES, Boolean.class, false);
     }
 
     private PropertyNamingStrategy initPropertyNamingStrategy() {
@@ -165,6 +244,14 @@ public class JsonbConfigProperties {
         return (PropertyNamingStrategy) property.get();
     }
 
+    private Consumer<List<PropertyModel>> initOrderStrategy() {
+        return StrategiesProvider.getOrderingFunction(getPropertyOrderStrategy());
+    }
+
+    private String getPropertyOrderStrategy() {
+        return getJsonbProperty(JsonbConfig.PROPERTY_ORDER_STRATEGY, String.class, PropertyOrderStrategy.LEXICOGRAPHICAL);
+    }
+
     private PropertyVisibilityStrategy initPropertyVisibilityStrategy() {
         final Optional<Object> property = jsonbConfig.getProperty(JsonbConfig.PROPERTY_VISIBILITY_STRATEGY);
         if (property.isEmpty()) {
@@ -179,51 +266,26 @@ public class JsonbConfigProperties {
         return (PropertyVisibilityStrategy) propertyVisibilityStrategy;
     }
 
-    private String initBinaryDataStrategy() {
-        if (getConfigProperty(JsonbConfig.STRICT_IJSON, Boolean.class, false)) {
-            return BinaryDataStrategy.BASE_64_URL;
-        }
-        return getConfigProperty(JsonbConfig.BINARY_DATA_STRATEGY, String.class, BinaryDataStrategy.BYTE);
-    }
-
-    private boolean initConfigNullable() {
-        return getConfigProperty(JsonbConfig.NULL_VALUES, Boolean.class, false);
-    }
-
-    private boolean initConfigFailOnUnknownProperties() {
-        return getConfigProperty(YassonConfig.FAIL_ON_UNKNOWN_PROPERTIES, Boolean.class, false);
-    }
-
     private boolean initRequiredCreatorParameters() {
-        String sysProp = AccessController.doPrivileged((PrivilegedAction<String>)
-                () -> System.getProperty(JsonbConfig.CREATOR_PARAMETERS_REQUIRED));
+        // TODO why is this the only JsonbConfig property that reads a system property?
+        String sysProp = System.getProperty(JsonbConfig.CREATOR_PARAMETERS_REQUIRED);
 
         if (sysProp != null) {
             return Boolean.parseBoolean(sysProp);
         }
-        return getConfigProperty(JsonbConfig.CREATOR_PARAMETERS_REQUIRED, Boolean.class, false);
+
+        return getJsonbProperty(JsonbConfig.CREATOR_PARAMETERS_REQUIRED, Boolean.class, false);
     }
+
+    private boolean initStrictJson() {
+        return getJsonbProperty(JsonbConfig.STRICT_IJSON, Boolean.class, false);
+    }
+
+    // --- init methods for Yasson Config properties ---
 
     private boolean initDateInMillisecondsAsString() {
-        String sysProp = AccessController.doPrivileged((PrivilegedAction<String>)
-                () -> System.getProperty(YassonConfig.DATE_TIME_IN_MILLIS_AS_A_STRING));
-
-        if (sysProp != null) {
-            return Boolean.parseBoolean(sysProp);
-        }
-        return getConfigProperty(YassonConfig.DATE_TIME_IN_MILLIS_AS_A_STRING, Boolean.class, false);
-    }
-
-    @SuppressWarnings("unchecked")
-    private JsonbSerializer<Object> initNullSerializer() {
-        return jsonbConfig.getProperty(YassonConfig.NULL_ROOT_SERIALIZER)
-                .map(o -> {
-                    if (!(o instanceof JsonbSerializer)) {
-                        throw new JsonbException("YassonConfig.NULL_ROOT_SERIALIZER must be instance of " + JsonbSerializer.class
-                                                         + "<Object>");
-                    }
-                    return (JsonbSerializer<Object>) o;
-                }).orElse(null);
+        return getYassonProperty(YassonConfig.DATE_TIME_IN_MILLIS_AS_A_STRING, Boolean.class, false,
+                                 Boolean::parseBoolean, NO_VALIDATION);
     }
 
     private Set<Class<?>> initEagerInitClasses() {
@@ -238,78 +300,74 @@ public class JsonbConfigProperties {
         return new HashSet<>(Arrays.asList((Class<?>[]) eagerInitClasses));
     }
 
+    private boolean initConfigFailOnUnknownProperties() {
+        return getYassonProperty(YassonConfig.FAIL_ON_UNKNOWN_PROPERTIES, Boolean.class, false,
+                                 Boolean::parseBoolean, NO_VALIDATION);
+    }
+
     private boolean initForceMapArraySerializerForNullKeys() {
-        return getConfigProperty(YassonConfig.FORCE_MAP_ARRAY_SERIALIZER_FOR_NULL_KEYS, Boolean.class, false);
+        return getYassonProperty(YassonConfig.FORCE_MAP_ARRAY_SERIALIZER_FOR_NULL_KEYS, Boolean.class, false,
+                                 Boolean::parseBoolean, NO_VALIDATION);
     }
 
     private int initMaxBigNumberLength() {
-        return getIntConfigProperty(YassonConfig.MAX_BIG_NUMBER_LENGTH, 1100, 1);
+        try {
+            return getYassonProperty(YassonConfig.MAX_BIG_NUMBER_LENGTH, Integer.class, 1100,
+                Integer::parseInt, value -> {
+                    if (value < 1) {
+                        throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_BELOW_MINIMUM,
+                                                             YassonConfig.MAX_BIG_NUMBER_LENGTH, 1, value));
+                    }
+                }
+            );
+        } catch (NumberFormatException e) {
+                throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
+                                                             YassonConfig.MAX_BIG_NUMBER_LENGTH,
+                                                             Integer.class.getSimpleName()), e);
+        }
     }
 
     private int initMaxBigNumberScale() {
-        return getIntConfigProperty(YassonConfig.MAX_BIG_NUMBER_SCALE, 100000, 0);
-    }
-
-    /**
-     * Resolves an int property. Order of precedence: system property, {@link JsonbConfig} property, default value.
-     * The resolved value must be greater than or equal to the given minimum.
-     */
-    private int getIntConfigProperty(String propertyName, int defaultValue, int minValue) {
-        int value = resolveIntConfigProperty(propertyName, defaultValue);
-        if (value < minValue) {
-            throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_BELOW_MINIMUM,
-                                                         propertyName, minValue, value));
-        }
-        return value;
-    }
-
-    private int resolveIntConfigProperty(String propertyName, int defaultValue) {
-        String sysProp = AccessController.doPrivileged((PrivilegedAction<String>)
-                () -> System.getProperty(propertyName));
-        if (sysProp != null) {
-            try {
-                return Integer.parseInt(sysProp.trim());
-            } catch (NumberFormatException e) {
+        try {
+            return getYassonProperty(YassonConfig.MAX_BIG_NUMBER_SCALE, Integer.class, 100000,
+                Integer::parseInt, value -> {
+                    if (value < 0) {
+                        throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_BELOW_MINIMUM,
+                                                             YassonConfig.MAX_BIG_NUMBER_SCALE, 0, value));
+                    }
+                }
+            );
+        } catch (NumberFormatException e) {
                 throw new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
-                                                             propertyName,
+                                                             YassonConfig.MAX_BIG_NUMBER_SCALE,
                                                              Integer.class.getSimpleName()), e);
-            }
         }
-        return getConfigProperty(propertyName, Integer.class, defaultValue);
     }
 
-    /**
-     * Gets nullable from {@link JsonbConfig}.
-     * If true null values are serialized to json.
-     *
-     * @return Configured nullable
-     */
-    public boolean getConfigNullable() {
-        return nullable;
+    @SuppressWarnings("unchecked")
+    private JsonbSerializer<Object> initNullSerializer() {
+        return jsonbConfig.getProperty(YassonConfig.NULL_ROOT_SERIALIZER)
+                .map(o -> {
+                    if (!(o instanceof JsonbSerializer)) {
+                        throw new JsonbException("YassonConfig.NULL_ROOT_SERIALIZER must be instance of " + JsonbSerializer.class
+                                                         + "<Object>");
+                    }
+                    return (JsonbSerializer<Object>) o;
+                }).orElse(null);
     }
 
-    /**
-     * Gets unknown properties flag from {@link JsonbConfig}.
-     * If false, {@link JsonbException} is not thrown for deserialization, when json key
-     * cannot be mapped to class property.
-     *
-     * @return {@link JsonbException} is risen on unknown property. Default is true even if
-     * not set in json config.
-     */
-    public boolean getConfigFailOnUnknownProperties() {
-        return failOnUnknownProperties;
+    @SuppressWarnings("unchecked")
+    private Map<Class<?>, Class<?>> initUserTypeMapping() {
+        return getYassonProperty(YassonConfig.USER_TYPE_MAPPING, Map.class, Collections.emptyMap(),
+                                 s -> null, NO_VALIDATION);
     }
 
-    private <T> T getConfigProperty(String propertyName, Class<T> propertyType, T defaultValue) {
-        Objects.requireNonNull(defaultValue, "Default value cannot be null");
-        return jsonbConfig.getProperty(propertyName)
-                .or(() -> Optional.of(defaultValue))
-                .filter(propertyType::isInstance)
-                .map(propertyType::cast)
-                .orElseThrow(() -> new JsonbException(Messages.getMessage(MessageKeys.JSONB_CONFIG_PROPERTY_INVALID_TYPE,
-                                                                          propertyName,
-                                                                          propertyType.getSimpleName())));
+    private boolean initZeroTimeDefaultingForJavaTime() {
+        return getYassonProperty(YassonConfig.ZERO_TIME_PARSE_DEFAULTING, Boolean.class, false,
+            Boolean::parseBoolean, NO_VALIDATION);
     }
+
+    // --- Getters for Jsonb Config properties ---
 
     /**
      * Checks for binary data strategy to use.
@@ -318,6 +376,24 @@ public class JsonbConfigProperties {
      */
     public String getBinaryDataStrategy() {
         return binaryDataStrategy;
+    }
+
+    /**
+     * Gets instantiated shared config date formatter.
+     *
+     * @return Date formatter.
+     */
+    public JsonbDateFormatter getConfigDateFormatter() {
+        return dateFormatter;
+    }
+
+    /**
+     * Default {@link java.util.Map} implementation to use, based on order strategy.
+     *
+     * @return map impl type
+     */
+    public Class<?> getDefaultMapImplType() {
+        return defaultMapImplType;
     }
 
     /**
@@ -334,25 +410,13 @@ public class JsonbConfigProperties {
     }
 
     /**
-     * Gets locale from {@link JsonbConfig}.
+     * Gets nullable from {@link JsonbConfig}.
+     * If true null values are serialized to json.
      *
-     * @return Configured locale.
+     * @return Configured nullable
      */
-    private Locale initConfigLocale() {
-        return getConfigProperty(JsonbConfig.LOCALE, Locale.class, Locale.getDefault());
-    }
-
-    private boolean initStrictJson() {
-        return getConfigProperty(JsonbConfig.STRICT_IJSON, Boolean.class, false);
-    }
-
-    /**
-     * Gets property visibility strategy.
-     *
-     * @return Property visibility strategy.
-     */
-    public PropertyVisibilityStrategy getPropertyVisibilityStrategy() {
-        return propertyVisibilityStrategy;
+    public boolean getConfigNullable() {
+        return nullable;
     }
 
     /**
@@ -365,15 +429,6 @@ public class JsonbConfigProperties {
     }
 
     /**
-     * Gets instantiated shared config date formatter.
-     *
-     * @return Date formatter.
-     */
-    public JsonbDateFormatter getConfigDateFormatter() {
-        return dateFormatter;
-    }
-
-    /**
      * Gets property ordering component.
      *
      * @return Component for ordering properties.
@@ -383,12 +438,102 @@ public class JsonbConfigProperties {
     }
 
     /**
+     * Gets property visibility strategy.
+     *
+     * @return Property visibility strategy.
+     */
+    public PropertyVisibilityStrategy getPropertyVisibilityStrategy() {
+        return propertyVisibilityStrategy;
+    }
+
+    /**
+     * If creator parameters are required to be present in the JSON document.
+     * Can be set as a system property or on the {@link JsonbConfig}.
+     *
+     * @return true if creator parameters are required
+     */
+    public boolean hasRequiredCreatorParameters() {
+        return requiredCreatorParameters;
+    }
+
+    /**
      * If strict IJSON patterns should be used.
      *
      * @return if IJSON is enabled
      */
     public boolean isStrictIJson() {
         return strictIJson;
+    }
+
+    // --- Getters for Yasson Config properties ---
+
+    /**
+     * Whether date and time values serialized as milliseconds are written as a JSON string
+     * instead of a JSON number.
+     *
+     * @return true if time in milliseconds is written as a string
+     */
+    public boolean isDateInMillisecondsAsString() {
+        return dateInMillisecondsAsString;
+    }
+
+    /**
+     * Classes whose models are eagerly parsed when the {@link jakarta.json.bind.Jsonb} instance is created.
+     *
+     * @return classes to eagerly initialize, empty if none are configured
+     */
+    public Set<Class<?>> getEagerInitClasses() {
+        return eagerInitClasses;
+    }
+
+    /**
+     * Gets unknown properties flag from {@link JsonbConfig}.
+     * If false, {@link JsonbException} is not thrown for deserialization, when json key
+     * cannot be mapped to class property.
+     *
+     * @return {@link JsonbException} is risen on unknown property. Default is false even if
+     * not set in json config.
+     */
+    public boolean getConfigFailOnUnknownProperties() {
+        return failOnUnknownProperties;
+    }
+
+    /**
+     * Whether the MapToEntriesArraySerializer is selected when a null key
+     * is detected in a map.
+     *
+     * @return false or true
+     */
+    public boolean isForceMapArraySerializerForNullKeys() {
+        return forceMapArraySerializerForNullKeys;
+    }
+
+    /**
+     * Maximum number of characters of a JSON number that may be deserialized into a {@link java.math.BigDecimal}
+     * or {@link java.math.BigInteger}.
+     *
+     * @return max big number length
+     */
+    public int getMaxBigNumberLength() {
+        return maxBigNumberLength;
+    }
+
+    /**
+     * Maximum absolute value of the scale of a {@link java.math.BigDecimal} created while deserializing a JSON number.
+     *
+     * @return max big number scale
+     */
+    public int getMaxBigNumberScale() {
+        return maxBigNumberScale;
+    }
+
+    /**
+     * Serializer used when the root object being serialized is null.
+     *
+     * @return configured null root serializer, or null if none is configured
+     */
+    public JsonbSerializer<Object> getNullSerializer() {
+        return nullSerializer;
     }
 
     /**
@@ -413,59 +558,5 @@ public class JsonbConfigProperties {
      */
     public boolean isZeroTimeDefaulting() {
         return zeroTimeDefaulting;
-    }
-
-    /**
-     * Default {@link java.util.Map} implementation to use, based on order strategy.
-     *
-     * @return map impl type
-     */
-    public Class<?> getDefaultMapImplType() {
-        return defaultMapImplType;
-    }
-
-    public JsonbSerializer<Object> getNullSerializer() {
-        return nullSerializer;
-    }
-
-    public boolean hasRequiredCreatorParameters() {
-        return requiredCreatorParameters;
-    }
-
-    public Set<Class<?>> getEagerInitClasses() {
-        return eagerInitClasses;
-    }
-
-    /**
-     * Whether the MapToEntriesArraySerializer is selected when a null key
-     * is detected in a map.
-     *
-     * @return false or true
-     */
-    public boolean isForceMapArraySerializerForNullKeys() {
-        return forceMapArraySerializerForNullKeys;
-    }
-
-    public boolean isDateInMillisecondsAsString() {
-        return dateInMillisecondsAsString;
-    }
-
-    /**
-     * Maximum number of characters of a JSON number that may be deserialized into a {@link java.math.BigDecimal}
-     * or {@link java.math.BigInteger}.
-     *
-     * @return max big number length
-     */
-    public int getMaxBigNumberLength() {
-        return maxBigNumberLength;
-    }
-
-    /**
-     * Maximum absolute value of the scale of a {@link java.math.BigDecimal} created while deserializing a JSON number.
-     *
-     * @return max big number scale
-     */
-    public int getMaxBigNumberScale() {
-        return maxBigNumberScale;
     }
 }
