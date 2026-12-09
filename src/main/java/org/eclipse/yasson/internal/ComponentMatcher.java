@@ -15,6 +15,7 @@ package org.eclipse.yasson.internal;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.util.LinkedList;
 import java.util.Objects;
 import java.util.Optional;
@@ -245,6 +246,17 @@ public class ComponentMatcher {
         
         Optional<Class<?>> runtimeClass = ReflectionUtils.getOptionalRawType(runtimeType);
         if (runtimeClass.isPresent()) {
+            // A component bound to the raw class also applies to a parameterized type of that class
+            if (runtimeType instanceof ParameterizedType) {
+                ComponentBindings rawBinding = userComponents.get(runtimeClass.get());
+                if (rawBinding != null) {
+                    Optional<T> match = getMatchingBinding(runtimeType, rawBinding, supplier);
+                    if (match.isPresent()) {
+                        return match;
+                    }
+                }
+            }
+
             // Check for annotation-based component on the runtime type itself
             // Currently only used for @JsonbTypeSerializer during serialization
             if (annotationDiscovery != null) {
@@ -348,8 +360,9 @@ public class ComponentMatcher {
             return true;
         }
 
-        if (componentBindingType instanceof Class && runtimeType instanceof Class) {
-            return ((Class<?>) componentBindingType).isAssignableFrom((Class<?>) runtimeType);
+        if (componentBindingType instanceof Class
+                && (runtimeType instanceof Class || runtimeType instanceof ParameterizedType)) {
+            return ((Class<?>) componentBindingType).isAssignableFrom(ReflectionUtils.getRawType(runtimeType));
         }
 
         //don't try to runtime generic scan if not needed
@@ -390,7 +403,7 @@ public class ComponentMatcher {
     AdapterBinding introspectAdapterBinding(Class<? extends JsonbAdapter> adapterClass, JsonbAdapter instance) {
         final ParameterizedType adapterRuntimeType = ReflectionUtils.findParameterizedType(adapterClass, JsonbAdapter.class);
         final Type[] adapterTypeArguments = adapterRuntimeType.getActualTypeArguments();
-        Type adaptFromType = resolveTypeArg(adapterTypeArguments[0], adapterClass);
+        Type adaptFromType = bindingType(resolveTypeArg(adapterTypeArguments[0], adapterClass));
         Type adaptToType = resolveTypeArg(adapterTypeArguments[1], adapterClass);
         final ComponentBindings componentBindings = getBindingInfo(adaptFromType);
         if (componentBindings.getAdapterInfo() != null && componentBindings.getAdapterInfo().getAdapter().getClass()
@@ -416,7 +429,8 @@ public class ComponentMatcher {
                                                       JsonbDeserializer instance) {
         final ParameterizedType deserializerRuntimeType = ReflectionUtils
                 .findParameterizedType(deserializerClass, JsonbDeserializer.class);
-        Type deserializerBindingType = resolveTypeArg(deserializerRuntimeType.getActualTypeArguments()[0], deserializerClass);
+        Type deserializerBindingType = bindingType(resolveTypeArg(deserializerRuntimeType.getActualTypeArguments()[0],
+                                                                  deserializerClass));
         final ComponentBindings componentBindings = getBindingInfo(deserializerBindingType);
         if (componentBindings.getDeserializer() != null && componentBindings.getDeserializer().getClass()
                 .equals(deserializerClass)) {
@@ -440,7 +454,7 @@ public class ComponentMatcher {
     SerializerBinding introspectSerializerBinding(Class<? extends JsonbSerializer> serializerClass, JsonbSerializer instance) {
         final ParameterizedType serializerRuntimeType = ReflectionUtils
                 .findParameterizedType(serializerClass, JsonbSerializer.class);
-        Type serBindingType = resolveTypeArg(serializerRuntimeType.getActualTypeArguments()[0], serializerClass);
+        Type serBindingType = bindingType(resolveTypeArg(serializerRuntimeType.getActualTypeArguments()[0], serializerClass));
         final ComponentBindings componentBindings = getBindingInfo(serBindingType);
         if (componentBindings.getSerializer() != null && componentBindings.getSerializer().getClass().equals(serializerClass)) {
             return componentBindings.getSerializer();
@@ -450,6 +464,33 @@ public class ComponentMatcher {
             return new SerializerBinding(serBindingType, serializer);
         }
 
+    }
+
+    /**
+     * Get the type a component is bound to. A component for a parameterized type with only unbounded wildcards,
+     * such as {@code Foo<?>}, is bound to the raw class {@code Foo}, because it applies to all instances of {@code Foo}.
+     *
+     * @param type resolved type argument of the component
+     * @return type the component is bound to
+     */
+    private static Type bindingType(Type type) {
+        if (!(type instanceof ParameterizedType)) {
+            return type;
+        }
+        ParameterizedType parameterizedType = (ParameterizedType) type;
+        for (Type typeArgument : parameterizedType.getActualTypeArguments()) {
+            if (!(typeArgument instanceof WildcardType)) {
+                return type;
+            }
+            WildcardType wildcard = (WildcardType) typeArgument;
+            Type[] upperBounds = wildcard.getUpperBounds();
+            if (wildcard.getLowerBounds().length > 0
+                    || upperBounds.length == 0
+                    || !Object.class.equals(upperBounds[0])) {
+                return type;
+            }
+        }
+        return parameterizedType.getRawType();
     }
 
     private Type resolveTypeArg(Type adapterTypeArg, Type adapterType) {
