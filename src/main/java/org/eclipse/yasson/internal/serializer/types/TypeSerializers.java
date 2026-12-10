@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2021, 2022 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -215,6 +216,8 @@ public class TypeSerializers {
 
         if (Enum.class.isAssignableFrom(clazz)) {
             typeSerializer = new EnumSerializer(builder);
+        } else if (Path.class.isAssignableFrom(clazz)) {
+            typeSerializer = new PathSerializer(builder);
         } else if (JsonValue.class.isAssignableFrom(clazz)) {
             typeSerializer = new JsonValueSerializer(builder);
         }
