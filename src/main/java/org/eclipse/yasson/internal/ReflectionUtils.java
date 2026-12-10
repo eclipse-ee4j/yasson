@@ -14,6 +14,7 @@
 package org.eclipse.yasson.internal;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
@@ -309,6 +310,14 @@ public class ReflectionUtils {
                 declaredConstructor.setAccessible(true);
             }
             return declaredConstructor;
+        } catch (InaccessibleObjectException e) {
+            String className = clazz.getName();
+            String packageName = clazz.getPackageName();
+            String moduleName = clazz.getModule() != null ? clazz.getModule().getName() : null;
+            if (moduleName == null) {
+                moduleName = "ALL-UNNAMED";
+            }
+            throw new JsonbException(Messages.getMessage(MessageKeys.PROTECTED_CONSTRUCTOR_ACCESSIBILITY_ERROR, className, moduleName, packageName), e);
         } catch (NoSuchMethodException | RuntimeException e) {
             if (required) {
                 throw new JsonbException(Messages.getMessage(MessageKeys.NO_DEFAULT_CONSTRUCTOR, clazz), e);

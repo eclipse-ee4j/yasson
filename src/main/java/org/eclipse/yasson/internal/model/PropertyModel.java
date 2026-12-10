@@ -17,6 +17,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
@@ -30,6 +31,8 @@ import jakarta.json.bind.config.PropertyNamingStrategy;
 import jakarta.json.bind.config.PropertyVisibilityStrategy;
 
 import org.eclipse.yasson.internal.AnnotationIntrospector;
+import org.eclipse.yasson.internal.properties.MessageKeys;
+import org.eclipse.yasson.internal.properties.Messages;
 import org.eclipse.yasson.internal.JsonbContext;
 import org.eclipse.yasson.internal.JsonbDateFormatter;
 import org.eclipse.yasson.internal.JsonbNumberFormatter;
@@ -589,7 +592,29 @@ public final class PropertyModel implements Comparable<PropertyModel> {
     }
 
     private static void overrideAccessible(AccessibleObject accessibleObject) {
-        accessibleObject.setAccessible(true);
+        try {
+            accessibleObject.setAccessible(true);
+        } catch (InaccessibleObjectException e) {
+            String memberName = "unknown";
+            Class<?> declaringClass = null;
+            if (accessibleObject instanceof Field field) {
+                memberName = field.getName();
+                declaringClass = field.getDeclaringClass();
+            } else if (accessibleObject instanceof Method method) {
+                memberName = method.getName();
+                declaringClass = method.getDeclaringClass();
+            }
+            String className = declaringClass != null ? declaringClass.getName() : "unknown";
+            String packageName = declaringClass != null ? declaringClass.getPackageName() : "unknown";
+            String moduleName = "unknown";
+            if (declaringClass != null && declaringClass.getModule() != null) {
+                moduleName = declaringClass.getModule().getName();
+                if (moduleName == null) {
+                    moduleName = "ALL-UNNAMED";
+                }
+            }
+            throw new JsonbException(Messages.getMessage(MessageKeys.MEMBER_ACCESSIBILITY_ERROR, memberName, className, moduleName, packageName), e);
+        }
     }
 
     /**

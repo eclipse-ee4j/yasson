@@ -234,6 +234,14 @@ public enum MessageKeys {
      */
     JSONB_TRANSIENT_WITH_OTHER_ANNOTATIONS("jsonbTransientWithOtherAnnotations"),
     /**
+     * Error setting member accessible.
+     * {0} is the member name
+     * {1} is the declaring class name
+     * {2} is the module name
+     * {3} is the package name
+     */
+    MEMBER_ACCESSIBILITY_ERROR("memberAccessibilityError"),
+    /**
      * Missing value property in target annotation.
      * {0} is the name of the annotation type missing the value property
      */
@@ -334,6 +342,13 @@ public enum MessageKeys {
      * {0} is the name of the unrecognized property order strategy
      */
     PROPERTY_ORDER("propertyOrder"),
+    /**
+     * Error setting protected constructor accessible.
+     * {0} is the class name
+     * {1} is the module name
+     * {2} is the package name
+     */
+    PROTECTED_CONSTRUCTOR_ACCESSIBILITY_ERROR("protectedConstructorAccessibilityError"),
     /**
      * Class does not have default constructor.
      * {0} is the record class that has multiple constructors
