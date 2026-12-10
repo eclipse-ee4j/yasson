@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2019, 2020 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -20,8 +21,6 @@ import jakarta.json.bind.annotation.JsonbProperty;
 import java.beans.ConstructorProperties;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Type;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -40,7 +39,7 @@ class AnnotationIntrospectorTestFixtures {
     }
 
     public static Constructor<?>[] constructorsOf(Class<?> clazz) {
-        return AccessController.doPrivileged((PrivilegedAction<Constructor<?>[]>) clazz::getDeclaredConstructors);
+        return clazz.getDeclaredConstructors();
     }
 
     public static class ObjectWithoutAnnotatedConstructor implements ProvidesParameterRepresentation {
