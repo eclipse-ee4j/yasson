@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2015, 2022 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -16,11 +17,10 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
@@ -34,9 +34,12 @@ import org.eclipse.yasson.internal.AnnotationIntrospector;
 import org.eclipse.yasson.internal.JsonbContext;
 import org.eclipse.yasson.internal.JsonbDateFormatter;
 import org.eclipse.yasson.internal.JsonbNumberFormatter;
+import org.eclipse.yasson.internal.ReflectionUtils;
 import org.eclipse.yasson.internal.components.AdapterBinding;
 import org.eclipse.yasson.internal.components.SerializerBinding;
 import org.eclipse.yasson.internal.model.customization.PropertyCustomization;
+import org.eclipse.yasson.internal.properties.MessageKeys;
+import org.eclipse.yasson.internal.properties.Messages;
 
 /**
  * A model for class property.
@@ -128,7 +131,6 @@ public final class PropertyModel implements Comparable<PropertyModel> {
         this.field = property.getField();
         this.getter = property.getGetter();
         this.setter = property.getSetter();
-
         PropertyVisibilityStrategy strategy = classModel.getClassCustomization().getPropertyVisibilityStrategy();
         this.getValueHandle = createReadHandle(field, getter, isMethodVisible(getter, strategy), strategy);
         this.setValueHandle = createWriteHandle(field, setter, isMethodVisible(setter, strategy), strategy);
@@ -149,7 +151,6 @@ public final class PropertyModel implements Comparable<PropertyModel> {
         this.field = property.getField();
         this.getter = property.getGetter();
         this.setter = property.getSetter();
-
         PropertyVisibilityStrategy strategy = classModel.getClassCustomization().getPropertyVisibilityStrategy();
         boolean getterVisible = isMethodVisible(getter, strategy);
         boolean setterVisible = isMethodVisible(setter, strategy);
@@ -508,6 +509,9 @@ public final class PropertyModel implements Comparable<PropertyModel> {
             if (getter != null && getterVisible) {
                 try {
                     return LOOKUP.unreflect(getter);
+                } catch (IllegalAccessException e) {
+                    throw ReflectionUtils.reflectiveAccessError("getter '" + getter.getName() + "'",
+                                                                getter.getDeclaringClass(), e);
                 } catch (Throwable e) {
                     throw new JsonbException("Error accessing getter '" + getter.getName() + "' declared in '" + getter
                             .getDeclaringClass() + "'", e);
@@ -517,8 +521,8 @@ public final class PropertyModel implements Comparable<PropertyModel> {
                 try {
                     return LOOKUP.unreflectGetter(field);
                 } catch (IllegalAccessException e) {
-                    throw new JsonbException("Error accessing field '" + field.getName() + "' declared in '" + field
-                            .getDeclaringClass() + "'", e);
+                    throw ReflectionUtils.reflectiveAccessError("field '" + field.getName() + "'",
+                                                                field.getDeclaringClass(), e);
                 }
             }
         }
@@ -538,16 +542,16 @@ public final class PropertyModel implements Comparable<PropertyModel> {
                 try {
                     return LOOKUP.unreflect(setter);
                 } catch (IllegalAccessException e) {
-                    throw new JsonbException("Error accessing setter '" + setter.getName() + "' declared in '" + setter
-                            .getDeclaringClass() + "'", e);
+                    throw ReflectionUtils.reflectiveAccessError("setter '" + setter.getName() + "'",
+                                                                setter.getDeclaringClass(), e);
                 }
             }
             if (isFieldVisible(field, setter, strategy) && !field.getDeclaringClass().isAnonymousClass()) {
                 try {
                     return LOOKUP.unreflectSetter(field);
                 } catch (IllegalAccessException e) {
-                    throw new JsonbException("Error accessing field '" + field.getName() + "' declared in '" + field
-                            .getDeclaringClass() + "'", e);
+                    throw ReflectionUtils.reflectiveAccessError("field '" + field.getName() + "'",
+                                                                field.getDeclaringClass(), e);
                 }
             }
         }
@@ -590,10 +594,30 @@ public final class PropertyModel implements Comparable<PropertyModel> {
     }
 
     private static void overrideAccessible(AccessibleObject accessibleObject) {
-        AccessController.doPrivileged((PrivilegedAction<Void>) () -> {
+        try {
             accessibleObject.setAccessible(true);
-            return null;
-        });
+        } catch (InaccessibleObjectException e) {
+            String memberName = "unknown";
+            Class<?> declaringClass = null;
+            if (accessibleObject instanceof Field field) {
+                memberName = field.getName();
+                declaringClass = field.getDeclaringClass();
+            } else if (accessibleObject instanceof Method method) {
+                memberName = method.getName();
+                declaringClass = method.getDeclaringClass();
+            }
+            String className = declaringClass != null ? declaringClass.getName() : "unknown";
+            String packageName = declaringClass != null ? declaringClass.getPackageName() : "unknown";
+            String moduleName = "unknown";
+            if (declaringClass != null && declaringClass.getModule() != null) {
+                moduleName = declaringClass.getModule().getName();
+                if (moduleName == null) {
+                    moduleName = "ALL-UNNAMED";
+                }
+            }
+            throw new JsonbException(Messages.getMessage(MessageKeys.MEMBER_ACCESSIBILITY_ERROR,
+                                                         memberName, className, moduleName, packageName), e);
+        }
     }
 
     /**
