@@ -26,105 +26,11 @@ import jakarta.json.bind.annotation.JsonbTransient;
 
 /**
  * Contains all message keys present in language property files.
+ * 
+ * The enum is sorted by alphabetically by key name for serviceability.
  */
 public enum MessageKeys {
 
-    /**
-     * An error has occurred while json deserialization.
-     */
-    PROCESS_FROM_JSON("processFromJson"),
-    /**
-     * An error has occurred while object serialization.
-     */
-    PROCESS_TO_JSON("processToJson"),
-    /**
-     * Object cannot be serialized.
-     */
-    CANNOT_MARSHAL_OBJECT("cannotMarshallObject"),
-    /**
-     * An error has occurred during runtime type resolution.
-     */
-    TYPE_RESOLUTION_ERROR("typeResolutionError"),
-    /**
-     * Generic bound not found.
-     */
-    GENERIC_BOUND_NOT_FOUND("genericBoundNotFound"),
-    /**
-     * {@link JsonValue} could not be converted to some type.
-     */
-    CANT_CONVERT_JSON_VALUE("cantConvertJsonValue"),
-    /**
-     * Root instance could not be created.
-     */
-    CANT_CREATE_ROOT_INSTANCE("cantCreateRootInstance"),
-    /**
-     * Class does not have default constructor.
-     */
-    NO_DEFAULT_CONSTRUCTOR("noDefaultConstructor"),
-    /**
-     * Class does not have default constructor.
-     */
-    RECORD_MULTIPLE_CONSTRUCTORS("recordMultipleConstructors"),
-    /**
-     * There has been an error while invoking getter.
-     */
-    INVOKING_GETTER("invokingGetter"),
-    /**
-     * Could not get field value.
-     */
-    GETTING_VALUE("gettingValue"),
-    /**
-     * Could not set field value.
-     */
-    SETTING_VALUE("settingValue"),
-    /**
-     * No logger name provided.
-     */
-    NO_LOGGER_NAME("noLoggerName"),
-    /**
-     * {@link ParameterizedType} superclass could not be resolved.
-     */
-    RESOLVE_PARAMETRIZED_TYPE("resolveParametrizedType"),
-    /**
-     * Instance could not be created.
-     */
-    CANT_CREATE_INSTANCE("cantCreateInstance"),
-    /**
-     * Type could not be inferred to deserialization.
-     */
-    INFER_TYPE_FOR_UNMARSHALL("inferTypeForUnmarshall"),
-    /**
-     * Implementation class is not compatible.
-     */
-    IMPL_CLASS_INCOMPATIBLE("implClassIncompatible"),
-    /**
-     * Value is not of target type.
-     */
-    NOT_VALUE_TYPE("notValueType"),
-    /**
-     * Unexpected parser event has occurred.
-     */
-    UNEXPECTED_PARSE_EVENT("unexpectedParseEvent"),
-    /**
-     * Am error has occurred while creating handles.
-     */
-    CREATING_HANDLES("creatingHandles"),
-    /**
-     * Could not get field value with method. 
-     * {0} is the class name of the object
-     * {1} is the method invoked
-     */
-    GETTING_VALUE_WITH("gettingValueWith"),
-    /**
-     * Could not set field value with method. 
-     * {0} is the class name of the object.
-     * {1} is the method invoked
-     */
-    SETTING_VALUE_WITH("settingValueWith"),
-    /**
-     * String contains unpaired surrogate.
-     */
-    UNPAIRED_SURROGATE("unpairedSurrogate"),
     /**
      * An exception occurred while adapting object.
      */
@@ -138,126 +44,13 @@ public enum MessageKeys {
      */
     ADAPTER_INCOMPATIBLE("adapterIncompatible"),
     /**
-     * Property order strategy not recognized.
+     * Target annotation is not visible in modules or classpath.
      */
-    PROPERTY_ORDER("propertyOrder"),
+    ANNOTATION_NOT_AVAILABLE("annotationNotAvailable"),
     /**
-     * Unsupported Jsonp serializer value.
+     * Bean manager provider not found.
      */
-    UNSUPPORTED_JSONP_SERIALIZER_VALUE("unsupportedJsonpSerializerValue"),
-    /**
-     * {@link JsonbConfig#FORMATTING} supports only Boolean types.
-     */
-    JSONB_CONFIG_FORMATTING_ILLEGAL_VALUE("Only Boolean type values are supported for JsonbConfig.FORMATTING property."),
-    /**
-     * No JNDI provider found.
-     */
-    NO_JNDI_ENVIRONMENT("noJndiEnvironment"),
-    /**
-     * CDI API provider has not been found.
-     */
-    NO_CDI_API_PROVIDER("noCdiApiProvider"),
-    /**
-     * Insufficient permissions to access property.
-     */
-    ILLEGAL_ACCESS("illegalAccess"),
-    /**
-     * CDI bean manager not found, serializers and adapters will not have CDI support.
-     */
-    BEAN_MANAGER_NOT_FOUND_USING_DEFAULT("usingDefaultConstructorInstantiator"),
-    /**
-     * CDI environment is not available.
-     */
-    NO_CDI_ENVIRONMENT("noCdiEnvironment"),
-    /**
-     * Cannot serialize single value due to I-Json support is enabled.
-     */
-    IJSON_ENABLED_SINGLE_VALUE("iJsonEnabledSingleValue"),
-    /**
-     * Property not found in target class.
-     */
-    PROPERTY_NOT_FOUND_DESERIALIZER("propertyNotFoundDeserializer"),
-    /**
-     * Property could not be set to target property.
-     */
-    SETTING_PROPERTY_DESERIALIZER("settingPropertyDeserializer"),
-    /**
-     * Loading of specific class in not allowed.
-     */
-    CLASS_LOAD_NOT_ALLOWED("classLoadNotAllowed"),
-    /**
-     * Data type is not supported.
-     */
-    UNSUPPORTED_DATE_TYPE("dateTypeNotSupported"),
-    /**
-     * There has been an error during parsing number.
-     */
-    DATE_PARSE_ERROR("errorParsingDate"),
-    /**
-     * Parsing offset date from epoch millisecond, UTC zone offset will be used.
-     */
-    OFFSET_DATE_TIME_FROM_MILLIS("offsetDateTimeFromMillis"),
-    /**
-     * Target date object could not be converted to or from epoch millis.
-     */
-    TIME_TO_EPOCH_MILLIS_ERROR("timeToEpochMillisError"),
-    /**
-     * Jsonb config property contains invalid type.
-     */
-    JSONB_CONFIG_PROPERTY_INVALID_TYPE("configPropertyInvalidType"),
-    /**
-     * Jsonb config property is below its minimum allowed value.
-     */
-    JSONB_CONFIG_PROPERTY_BELOW_MINIMUM("configPropertyBelowMinimum"),
-    /**
-     * Conversion target type from or to String is not supported.
-     */
-    CONVERSION_NOT_SUPPORTED("conversionNotSupported"),
-    /**
-     * End of the json structure reached.
-     */
-    END_OF_JSON_STRUCTURE("endOfJsonStructure"),
-    /**
-     * Json value type could not be deserialized to the target type.
-     */
-    INVALID_DESERIALIZATION_JSON_TYPE("invalidDeserializationType"),
-    /**
-     * An error occurred while calling {@link JsonbCreator}.
-     */
-    ERROR_CALLING_JSONB_CREATOR("errorCallingJsonbCreator"),
-    /**
-     * Return type of the {@link JsonbCreator} has to be the same as target type.
-     */
-    INCOMPATIBLE_FACTORY_CREATOR_RETURN_TYPE("incompatibleFactoryCreatorReturnType"),
-    /**
-     * Only one {@link JsonbCreator} can be present in the class.
-     */
-    MULTIPLE_JSONB_CREATORS("multipleJsonbCreators"),
-    /**
-     * An internal error has occurred.
-     */
-    INTERNAL_ERROR("internalError"),
-    /**
-     * There has been an error during property serialization.
-     * {0} is the property name
-     * {1} is the canonical class name of the object being serialized
-     * {2} is the chained error message
-     */
-    SERIALIZE_PROPERTY_ERROR("serializePropertyError"),
-    /**
-     * There has been an error during property deserialization.
-     * {0} is the property name
-     * {1} is the chained error message
-     */
-    DESERIALIZE_PROPERTY_ERROR("deserializePropertyError"),
-    /**
-     * There has been an error during value deserialization.
-     */
-    DESERIALIZE_VALUE_ERROR("deserializeValueError"),
-    /**
-     * Number has unsupported format.
-     */
-    PARSING_NUMBER("parsingNumber"),
+    BEAN_MANAGER_PROVIDER_NOT_FOUND("beanManagerProviderNotFound"),
     /**
      * Number is longer than the configured maximum length.
      * {0} is the length of the number
@@ -271,81 +64,181 @@ public enum MessageKeys {
      */
     BIG_NUMBER_SCALE_LIMIT("bigNumberScaleLimit"),
     /**
-     * Unknown binary data strategy selected.
+     * Object cannot be serialized.
      */
-    UNKNOWN_BINARY_DATA_STRATEGY("unknownBinaryDataStrategy"),
+    CANNOT_MARSHAL_OBJECT("cannotMarshallObject"),
     /**
-     * Invalid property naming strategy selected.
+     * {@link JsonValue} could not be converted to some type.
      */
-    PROPERTY_NAMING_STRATEGY_INVALID("invalidPropertyNamingStrategy"),
+    CANT_CONVERT_JSON_VALUE("cantConvertJsonValue"),
+    /**
+     * Instance could not be created.
+     */
+    CANT_CREATE_INSTANCE("cantCreateInstance"),
+    /**
+     * Root instance could not be created.
+     */
+    CANT_CREATE_ROOT_INSTANCE("cantCreateRootInstance"),
+    /**
+     * Two properties or creator parameters collapse to the same key under CASE_INSENSITIVE naming strategy.
+     */
+    CASE_INSENSITIVE_COLLISION("caseInsensitiveCollision"),
+    /**
+     * Loading of specific class in not allowed.
+     */
+    CLASS_LOAD_NOT_ALLOWED("classLoadNotAllowed"),
+    /**
+     * Jsonb config property is below its minimum allowed value.
+     */
+    JSONB_CONFIG_PROPERTY_BELOW_MINIMUM("configPropertyBelowMinimum"),
+    /**
+     * Jsonb config property contains invalid type.
+     */
+    JSONB_CONFIG_PROPERTY_INVALID_TYPE("configPropertyInvalidType"),
+    /**
+     * Conversion target type from or to String is not supported.
+     */
+    CONVERSION_NOT_SUPPORTED("conversionNotSupported"),
+    /**
+     * Am error has occurred while creating handles.
+     */
+    CREATING_HANDLES("creatingHandles"),
     /**
      * Creator parameter has to be annotated by {@link JsonbProperty} annotation.
      */
     CREATOR_PARAMETER_NOT_ANNOTATED("creatorParameterNotAnnotated"),
     /**
-     * Json property could not be mapped to the target class.
+     * An error occurred while DatatypeFactory creation.
      */
-    UNKNOWN_JSON_PROPERTY("unknownJsonProperty"),
+    DATATYPE_FACTORY_CREATION_FAILED("datatypeFactoryCreationFailed"),
+    /**
+     * Data type is not supported.
+     */
+    UNSUPPORTED_DATE_TYPE("dateTypeNotSupported"),
+    /**
+     * There has been an error during property deserialization.
+     * {0} is the property name
+     * {1} is the chained error message
+     */
+    DESERIALIZE_PROPERTY_ERROR("deserializePropertyError"),
+    /**
+     * There has been an error during value deserialization.
+     */
+    DESERIALIZE_VALUE_ERROR("deserializeValueError"),
+    /**
+     * End of the json structure reached.
+     */
+    END_OF_JSON_STRUCTURE("endOfJsonStructure"),
+    /**
+     * An error occurred while calling {@link JsonbCreator}.
+     */
+    ERROR_CALLING_JSONB_CREATOR("errorCallingJsonbCreator"),
+    /**
+     * There has been an error during parsing number.
+     */
+    DATE_PARSE_ERROR("errorParsingDate"),
+    /**
+     * Generic bound not found.
+     */
+    GENERIC_BOUND_NOT_FOUND("genericBoundNotFound"),
+    /**
+     * Could not get field value.
+     */
+    GETTING_VALUE("gettingValue"),
+    /**
+     * Could not get field value with method. 
+     * {0} is the class name of the object
+     * {1} is the method invoked
+     */
+    GETTING_VALUE_WITH("gettingValueWith"),
+    /**
+     * Cannot serialize single value due to I-Json support is enabled.
+     */
+    IJSON_ENABLED_SINGLE_VALUE("iJsonEnabledSingleValue"),
+    /**
+     * Insufficient permissions to access property.
+     */
+    ILLEGAL_ACCESS("illegalAccess"),
+    /**
+     * Implementation class is not compatible.
+     */
+    IMPL_CLASS_INCOMPATIBLE("implClassIncompatible"),
+    /**
+     * Return type of the {@link JsonbCreator} has to be the same as target type.
+     */
+    INCOMPATIBLE_FACTORY_CREATOR_RETURN_TYPE("incompatibleFactoryCreatorReturnType"),
+    /**
+     * Type could not be inferred to deserialization.
+     */
+    INFER_TYPE_FOR_UNMARSHALL("inferTypeForUnmarshall"),
+    /**
+     * An internal error has occurred.
+     */
+    INTERNAL_ERROR("internalError"),
+    /**
+     * Json value type could not be deserialized to the target type.
+     */
+    INVALID_DESERIALIZATION_JSON_TYPE("invalidDeserializationType"),
+    /**
+     * Invalid property naming strategy selected.
+     */
+    PROPERTY_NAMING_STRATEGY_INVALID("invalidPropertyNamingStrategy"),
+    /**
+     * There has been an error while invoking getter.
+     */
+    INVOKING_GETTER("invokingGetter"),
     /**
      * Json does not contain all necessary properties for {@link JsonbCreator}.
      */
     JSONB_CREATOR_MISSING_PROPERTY("jsonbCreatorMissingProperty"),
     /**
-     * There has been an error during zone deserialization.
-     */
-    ZONE_PARSE_ERROR("zoneParseError"),
-    /**
-     * There has been an error parsing a URI value.
-     */
-    URI_PARSE_ERROR("uriParseError"),
-    /**
-     * There has been an error parsing a URL value.
-     */
-    URL_PARSE_ERROR("urlParseError"),
-    /**
      * {@link JsonbTransient} was not the only annotation on class property.
      */
     JSONB_TRANSIENT_WITH_OTHER_ANNOTATIONS("jsonbTransientWithOtherAnnotations"),
     /**
-     * Target type is not {@link ParameterizedType}.
+     * Error setting member accessible.
      */
-    NON_PARAMETRIZED_TYPE("nonParametrizedType"),
+    MEMBER_ACCESSIBILITY_ERROR("memberAccessibilityError"),
     /**
-     * Handled property has the same read/write name in target class as some other property present there.
+     * Missing value property in target annotation.
      */
-    PROPERTY_NAME_CLASH("propertyNameClash"),
-    /**
-     * A {@code @JsonbTypeInfo} discriminator key collides with a property name on the implementing class.
-     */
-    TYPE_INFO_KEY_CLASH("typeInfoKeyClash"),
-    /**
-     * {@link Date} is not supported I-Json is enabled.
-     */
-    SQL_DATE_IJSON_ERROR("sqlDateIJsonError"),
-    /**
-     * Recursive reference detected.
-     */
-    RECURSIVE_REFERENCE("recursiveReference"),
-    /**
-     * An error occurred while DatatypeFactory creation.
-     */
-    DATATYPE_FACTORY_CREATION_FAILED("datatypeFactoryCreationFailed"),
-    /**
-     * Bean manager provider not found.
-     */
-    BEAN_MANAGER_PROVIDER_NOT_FOUND("beanManagerProviderNotFound"),
+    MISSING_VALUE_PROPERTY_IN_ANNOTATION("missingValuePropertyInAnnotation"),
     /**
      * More than one constructor annotated with {@link ConstructorProperties} declared in target class.
      */
     MULTIPLE_CONSTRUCTOR_PROPERTIES_CREATORS("multipleConstructorPropertiesCreators"),
     /**
-     * Target annotation is not visible in modules or classpath.
+     * Only one {@link JsonbCreator} can be present in the class.
      */
-    ANNOTATION_NOT_AVAILABLE("annotationNotAvailable"),
+    MULTIPLE_JSONB_CREATORS("multipleJsonbCreators"),
     /**
-     * Missing value property in target annotation.
+     * CDI API provider has not been found.
      */
-    MISSING_VALUE_PROPERTY_IN_ANNOTATION("missingValuePropertyInAnnotation"),
+    NO_CDI_API_PROVIDER("noCdiApiProvider"),
+    /**
+     * CDI environment is not available.
+     */
+    NO_CDI_ENVIRONMENT("noCdiEnvironment"),
+    /**
+     * Class does not have default constructor.
+     */
+    NO_DEFAULT_CONSTRUCTOR("noDefaultConstructor"),
+    /**
+     * No JNDI provider found.
+     */
+    NO_JNDI_ENVIRONMENT("noJndiEnvironment"),
+    /**
+     * No logger name provided.
+     */
+    NO_LOGGER_NAME("noLoggerName"),
+    /**
+     * Target type is not {@link ParameterizedType}.
+     */
+    NON_PARAMETRIZED_TYPE("nonParametrizedType"),
+    /**
+     * Value is not of target type.
+     */
+    NOT_VALUE_TYPE("notValueType"),
     /**
      * Target json value is not valid {@link JsonNumber}.
      */
@@ -355,13 +248,130 @@ public enum MessageKeys {
      */
     NUMBER_INCOMPATIBLE_VALUE_TYPE_OBJECT("numberIncompatibleValueTypeObject"),
     /**
+     * Parsing offset date from epoch millisecond, UTC zone offset will be used.
+     */
+    OFFSET_DATE_TIME_FROM_MILLIS("offsetDateTimeFromMillis"),
+    /**
+     * {@link JsonbConfig#FORMATTING} supports only Boolean types.
+     */
+    JSONB_CONFIG_FORMATTING_ILLEGAL_VALUE("Only Boolean type values are supported for JsonbConfig.FORMATTING property."),
+    /**
+     * Number has unsupported format.
+     */
+    PARSING_NUMBER("parsingNumber"),
+    /**
+     * An error has occurred while json deserialization.
+     */
+    PROCESS_FROM_JSON("processFromJson"),
+    /**
+     * An error has occurred while object serialization.
+     */
+    PROCESS_TO_JSON("processToJson"),
+    /**
+     * Handled property has the same read/write name in target class as some other property present there.
+     */
+    PROPERTY_NAME_CLASH("propertyNameClash"),
+    /**
+     * Property not found in target class.
+     */
+    PROPERTY_NOT_FOUND_DESERIALIZER("propertyNotFoundDeserializer"),
+    /**
+     * Property order strategy not recognized.
+     */
+    PROPERTY_ORDER("propertyOrder"),
+    /**
+     * Error setting protected constructor accessible.
+     */
+    PROTECTED_CONSTRUCTOR_ACCESSIBILITY_ERROR("protectedConstructorAccessibilityError"),
+    /**
+     * Class does not have default constructor.
+     */
+    RECORD_MULTIPLE_CONSTRUCTORS("recordMultipleConstructors"),
+    /**
+     * Recursive reference detected.
+     */
+    RECURSIVE_REFERENCE("recursiveReference"),
+    /**
+     * {@link ParameterizedType} superclass could not be resolved.
+     */
+    RESOLVE_PARAMETRIZED_TYPE("resolveParametrizedType"),
+    /**
+     * There has been an error during property serialization.
+     * {0} is the property name
+     * {1} is the canonical class name of the object being serialized
+     * {2} is the chained error message
+     */
+    SERIALIZE_PROPERTY_ERROR("serializePropertyError"),
+    /**
+     * Property could not be set to target property.
+     */
+    SETTING_PROPERTY_DESERIALIZER("settingPropertyDeserializer"),
+    /**
+     * Could not set field value.
+     */
+    SETTING_VALUE("settingValue"),
+    /**
+     * Could not set field value with method. 
+     * {0} is the class name of the object.
+     * {1} is the method invoked
+     */
+    SETTING_VALUE_WITH("settingValueWith"),
+    /**
+     * {@link Date} is not supported I-Json is enabled.
+     */
+    SQL_DATE_IJSON_ERROR("sqlDateIJsonError"),
+    /**
+     * Target date object could not be converted to or from epoch millis.
+     */
+    TIME_TO_EPOCH_MILLIS_ERROR("timeToEpochMillisError"),
+    /**
+     * A {@code @JsonbTypeInfo} discriminator key collides with a property name on the implementing class.
+     */
+    TYPE_INFO_KEY_CLASH("typeInfoKeyClash"),
+    /**
+     * An error has occurred during runtime type resolution.
+     */
+    TYPE_RESOLUTION_ERROR("typeResolutionError"),
+    /**
+     * Unexpected parser event has occurred.
+     */
+    UNEXPECTED_PARSE_EVENT("unexpectedParseEvent"),
+    /**
+     * Unknown binary data strategy selected.
+     */
+    UNKNOWN_BINARY_DATA_STRATEGY("unknownBinaryDataStrategy"),
+    /**
+     * Json property could not be mapped to the target class.
+     */
+    UNKNOWN_JSON_PROPERTY("unknownJsonProperty"),
+    /**
      * Unknown visibility strategy.
      */
     UNKNOWN_VISIBILITY_STRATEGY("unknownVisibilityStrategy"),
     /**
-     * Two properties or creator parameters collapse to the same key under CASE_INSENSITIVE naming strategy.
+     * String contains unpaired surrogate.
      */
-    CASE_INSENSITIVE_COLLISION("caseInsensitiveCollision");
+    UNPAIRED_SURROGATE("unpairedSurrogate"),
+    /**
+     * Unsupported Jsonp serializer value.
+     */
+    UNSUPPORTED_JSONP_SERIALIZER_VALUE("unsupportedJsonpSerializerValue"),
+    /**
+     * There has been an error parsing a URI value.
+     */
+    URI_PARSE_ERROR("uriParseError"),
+    /**
+     * There has been an error parsing a URL value.
+     */
+    URL_PARSE_ERROR("urlParseError"),
+    /**
+     * CDI bean manager not found, serializers and adapters will not have CDI support.
+     */
+    BEAN_MANAGER_NOT_FOUND_USING_DEFAULT("usingDefaultConstructorInstantiator"),
+    /**
+     * There has been an error during zone deserialization.
+     */
+    ZONE_PARSE_ERROR("zoneParseError");
 
     /**
      * Message bundle key.
