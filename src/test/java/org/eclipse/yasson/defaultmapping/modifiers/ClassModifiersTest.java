@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2019, 2020 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -54,8 +55,8 @@ public class ClassModifiersTest {
         child.name = "SomeName";
         Assertions.shouldFail(() -> defaultJsonb.toJson(child),
                 msg -> msg.contains("java.lang.IllegalAccessException") &&
-                       msg.contains("Error accessing field 'id' declared in " +
-                                    "'class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedPackageParent'"));
+                       msg.contains("Unable to access field 'id' of class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedPackageParent ") &&
+                       msg.contains("opens org.eclipse.yasson.defaultmapping.modifiers to org.eclipse.yasson"));
     }
 
     private class NestedPrivateParent {
@@ -73,8 +74,8 @@ public class ClassModifiersTest {
         child.name = "SomeName";
         Assertions.shouldFail(() -> defaultJsonb.toJson(child),
                 msg -> msg.contains("java.lang.IllegalAccessException") &&
-                       msg.contains("Error accessing field 'id' declared in " +
-                                    "'class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedPrivateParent'"));
+                       msg.contains("Unable to access field 'id' of class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedPrivateParent ") &&
+                       msg.contains("opens org.eclipse.yasson.defaultmapping.modifiers to org.eclipse.yasson"));
     }
 
 
@@ -93,8 +94,8 @@ public class ClassModifiersTest {
         child.name = "SomeName";
         Assertions.shouldFail(() -> defaultJsonb.toJson(child),
                 msg -> msg.contains("java.lang.IllegalAccessException") &&
-                       msg.contains("Error accessing field 'id' declared in " +
-                                    "'class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedStaticPackageParent'"));
+                       msg.contains("Unable to access field 'id' of class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedStaticPackageParent ") &&
+                       msg.contains("opens org.eclipse.yasson.defaultmapping.modifiers to org.eclipse.yasson"));
     }
 
     private static class NestedStaticPrivateParent {
@@ -112,7 +113,7 @@ public class ClassModifiersTest {
         child.name = "SomeName";
         Assertions.shouldFail(() -> defaultJsonb.toJson(child),
                 msg -> msg.contains("java.lang.IllegalAccessException") &&
-                       msg.contains("Error accessing field 'id' declared in " +
-                                   "'class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedStaticPrivateParent'"));
+                       msg.contains("Unable to access field 'id' of class org.eclipse.yasson.defaultmapping.modifiers.ClassModifiersTest$NestedStaticPrivateParent ") &&
+                       msg.contains("opens org.eclipse.yasson.defaultmapping.modifiers to org.eclipse.yasson"));
     }
 }

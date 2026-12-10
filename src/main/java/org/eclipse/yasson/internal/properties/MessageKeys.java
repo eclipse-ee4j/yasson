@@ -360,6 +360,22 @@ public enum MessageKeys {
      */
     RECURSIVE_REFERENCE("recursiveReference"),
     /**
+     * Reflective access to a member was denied (IllegalAccessException).
+     * {0} is the member name
+     * {1} is the declaring class name
+     * {2} is the module name
+     * {3} is the package name
+     */
+    REFLECTIVE_ACCESS_ERROR("reflectiveAccessError"),
+    /**
+     * Reflective access to a member was denied (IllegalAccessException) for a class on the classpath.
+     * {0} is the member name
+     * {1} is the declaring class name
+     * {2} is the module name
+     * {3} is the package name
+     */
+    REFLECTIVE_ACCESS_ERROR_CLASSPATH("reflectiveAccessErrorClasspath"),
+    /**
      * {@link ParameterizedType} superclass could not be resolved.
      * {0} is the type whose ParameterizedType superclass could not be resolved
      */

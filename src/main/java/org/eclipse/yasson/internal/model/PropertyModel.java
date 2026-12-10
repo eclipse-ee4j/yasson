@@ -31,14 +31,15 @@ import jakarta.json.bind.config.PropertyNamingStrategy;
 import jakarta.json.bind.config.PropertyVisibilityStrategy;
 
 import org.eclipse.yasson.internal.AnnotationIntrospector;
-import org.eclipse.yasson.internal.properties.MessageKeys;
-import org.eclipse.yasson.internal.properties.Messages;
 import org.eclipse.yasson.internal.JsonbContext;
 import org.eclipse.yasson.internal.JsonbDateFormatter;
 import org.eclipse.yasson.internal.JsonbNumberFormatter;
+import org.eclipse.yasson.internal.ReflectionUtils;
 import org.eclipse.yasson.internal.components.AdapterBinding;
 import org.eclipse.yasson.internal.components.SerializerBinding;
 import org.eclipse.yasson.internal.model.customization.PropertyCustomization;
+import org.eclipse.yasson.internal.properties.MessageKeys;
+import org.eclipse.yasson.internal.properties.Messages;
 
 /**
  * A model for class property.
@@ -130,7 +131,6 @@ public final class PropertyModel implements Comparable<PropertyModel> {
         this.field = property.getField();
         this.getter = property.getGetter();
         this.setter = property.getSetter();
-
         PropertyVisibilityStrategy strategy = classModel.getClassCustomization().getPropertyVisibilityStrategy();
         this.getValueHandle = createReadHandle(field, getter, isMethodVisible(getter, strategy), strategy);
         this.setValueHandle = createWriteHandle(field, setter, isMethodVisible(setter, strategy), strategy);
@@ -151,7 +151,6 @@ public final class PropertyModel implements Comparable<PropertyModel> {
         this.field = property.getField();
         this.getter = property.getGetter();
         this.setter = property.getSetter();
-
         PropertyVisibilityStrategy strategy = classModel.getClassCustomization().getPropertyVisibilityStrategy();
         boolean getterVisible = isMethodVisible(getter, strategy);
         boolean setterVisible = isMethodVisible(setter, strategy);
@@ -510,6 +509,9 @@ public final class PropertyModel implements Comparable<PropertyModel> {
             if (getter != null && getterVisible) {
                 try {
                     return LOOKUP.unreflect(getter);
+                } catch (IllegalAccessException e) {
+                    throw ReflectionUtils.reflectiveAccessError("getter '" + getter.getName() + "'",
+                                                                getter.getDeclaringClass(), e);
                 } catch (Throwable e) {
                     throw new JsonbException("Error accessing getter '" + getter.getName() + "' declared in '" + getter
                             .getDeclaringClass() + "'", e);
@@ -519,8 +521,8 @@ public final class PropertyModel implements Comparable<PropertyModel> {
                 try {
                     return LOOKUP.unreflectGetter(field);
                 } catch (IllegalAccessException e) {
-                    throw new JsonbException("Error accessing field '" + field.getName() + "' declared in '" + field
-                            .getDeclaringClass() + "'", e);
+                    throw ReflectionUtils.reflectiveAccessError("field '" + field.getName() + "'",
+                                                                field.getDeclaringClass(), e);
                 }
             }
         }
@@ -540,16 +542,16 @@ public final class PropertyModel implements Comparable<PropertyModel> {
                 try {
                     return LOOKUP.unreflect(setter);
                 } catch (IllegalAccessException e) {
-                    throw new JsonbException("Error accessing setter '" + setter.getName() + "' declared in '" + setter
-                            .getDeclaringClass() + "'", e);
+                    throw ReflectionUtils.reflectiveAccessError("setter '" + setter.getName() + "'",
+                                                                setter.getDeclaringClass(), e);
                 }
             }
             if (isFieldVisible(field, setter, strategy) && !field.getDeclaringClass().isAnonymousClass()) {
                 try {
                     return LOOKUP.unreflectSetter(field);
                 } catch (IllegalAccessException e) {
-                    throw new JsonbException("Error accessing field '" + field.getName() + "' declared in '" + field
-                            .getDeclaringClass() + "'", e);
+                    throw ReflectionUtils.reflectiveAccessError("field '" + field.getName() + "'",
+                                                                field.getDeclaringClass(), e);
                 }
             }
         }
@@ -613,7 +615,8 @@ public final class PropertyModel implements Comparable<PropertyModel> {
                     moduleName = "ALL-UNNAMED";
                 }
             }
-            throw new JsonbException(Messages.getMessage(MessageKeys.MEMBER_ACCESSIBILITY_ERROR, memberName, className, moduleName, packageName), e);
+            throw new JsonbException(Messages.getMessage(MessageKeys.MEMBER_ACCESSIBILITY_ERROR,
+                                                         memberName, className, moduleName, packageName), e);
         }
     }
 
