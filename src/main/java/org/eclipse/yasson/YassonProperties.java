@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2018, 2020 Oracle and/or its affiliates. All rights reserved.
  * Copyright (c) 2019, 2020 Payara Foundation and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -15,8 +16,8 @@ package org.eclipse.yasson;
 
 /**
  * @deprecated Use {@link YassonConfig} instead
- * TODO remove for 3.1.0 release?
  */
+// TODO remove for 3.1.0 release?
 @Deprecated(since = "1.0.6")
 public class YassonProperties {
 

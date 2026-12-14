@@ -19,15 +19,49 @@ import jakarta.json.bind.config.PropertyVisibilityStrategy;
 
 /**
  * <p>Strategy that can be used to force always using fields instead of getters setters for getting / setting value.</p>
+ * 
  * <p>Suggested approach is to use default visibility strategy, which will use public getters / setters, or field
  * if it is public.</p>
  *
  * <p>Please consider, that forcing accessing fields will in most cases (when field is not public)
  * result in calling {@link Field#setAccessible(boolean)} to break into clients code.
- * This may cause problems if client code is loaded as JPMS (Java Platform Module System) module, as OSGi module or
- * when SecurityManager is turned on.</p>
+ *
+ * <p>If the client code is loaded as a JPMS (Java Platform Module System) named module, the package containing the
+ * class must be opened to Yasson, otherwise a {@link jakarta.json.bind.JsonbException} is thrown when the
+ * class is first processed. Either add {@code opens <package> to org.eclipse.yasson;} to the client
+ * {@code module-info.java}, or run with {@code --add-opens <module>/<package>=org.eclipse.yasson}
+ * ({@code ALL-UNNAMED} when Yasson is on the classpath).
+ * 
+ * <p>JDK and third-party types should not be opened; use an adapter, a serializer or
+ * {@link jakarta.json.bind.annotation.JsonbTransient} for those instead.</p>
+ *
+ * <p>Example usage:</p>
+ * {@snippet lang = "java" :
+ * public class Person {
+ *     private String name;
+ *     private int age;
+ *
+ *     // No getters or setters are required, fields are accessed directly.
+ * }
+ *
+ * JsonbConfig config = new JsonbConfig()
+ *         .withPropertyVisibilityStrategy(new FieldAccessStrategy());
+ * try (Jsonb jsonb = JsonbBuilder.create(config)) {
+ *     Person person = new Person();
+ *     // ... set fields
+ *     String json = jsonb.toJson(person);              // {"age":30,"name":"Alice"}
+ *     Person parsed = jsonb.fromJson(json, Person.class);
+ * }
+ * }
  */
 public class FieldAccessStrategy implements PropertyVisibilityStrategy {
+
+    /**
+     * Creates a new {@code FieldAccessStrategy}.
+     */
+    public FieldAccessStrategy() {
+    }
+
     @Override
     public boolean isVisible(Field field) {
         return true;
