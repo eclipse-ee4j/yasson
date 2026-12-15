@@ -28,9 +28,9 @@ import jakarta.json.bind.serializer.JsonbSerializer;
  * <p>Example usage:</p>
  * {@snippet lang = "java" :
  * JsonbConfig config = new YassonConfig()
- *         .withFormatting(true)
- *         .withFailOnUnknownProperties(true)
- *         .withZeroTimeParseDefaulting(true);
+ *         .withFailOnUnknownProperties(true) // YassonConfig
+ *         .withZeroTimeParseDefaulting(true) // YassonConfig
+ *         .withFormatting(true);             // JsonbConfig; methods return JsonbConfig, so call them last
  *
  * try (Jsonb jsonb = JsonbBuilder.create(config)) {
  *     String json = jsonb.toJson(myObject);

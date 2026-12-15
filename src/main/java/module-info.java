@@ -62,8 +62,8 @@
  *
  * {@snippet lang = "java" :
  * JsonbConfig config = new YassonConfig()
- *         .withFormatting(true)               // From JsonbConfig
- *         .withFailOnUnknownProperties(true); // From YassonConfig
+ *         .withFailOnUnknownProperties(true)  // From YassonConfig
+ *         .withFormatting(true);              // From JsonbConfig; methods return JsonbConfig, so call them last
  *
  * try (Jsonb jsonb = JsonbBuilder.create(config)) {
  *     String formattedJson = jsonb.toJson(user);
