@@ -67,8 +67,8 @@ public class SerializationModelCreator {
     /** Complete root chains for calls with root semantics and adapter lookup enabled. */
     private final Map<Type, ModelSerializer> roots = new ConcurrentHashMap<>();
 
-    /** Bean bodies keyed by a snapshot of their type path. See {@link #beanBody}. */
-    private final Map<List<Type>, ModelSerializer> beanBodies = new ConcurrentHashMap<>();
+    /** Bean bodies keyed by bean type or by a snapshot of their type path. See {@link #bodyKey}. */
+    private final Map<Object, ModelSerializer> beanBodies = new ConcurrentHashMap<>();
 
     private enum Entry { WHOLE, MEMBER }
     private enum Shape { COLLECTION, MAP, ARRAY, GENERIC_ARRAY, OPTIONAL, BEAN }
@@ -315,30 +315,42 @@ public class SerializationModelCreator {
         case ARRAY -> createArraySerializer(chain, raw, customization);
         case GENERIC_ARRAY -> createGenericArraySerializer(chain, type, customization);
         case OPTIONAL -> createOptionalSerializer(chain, type, customization, key);
-        case BEAN -> new NullSerializer(beanBody(chain, raw), customization, jsonbContext);
+        case BEAN -> new NullSerializer(beanBody(chain, type, raw), customization, jsonbContext);
         };
     }
 
     /**
-     * Obtains the serializer for the contents of a bean. The path includes the bean type and
-     * its ancestors because resolving a generic property or encountering a recursive type can
-     * depend on how the builder reached this bean. {@link #structural} applies the enclosing
+     * Obtains the serializer for the contents of a bean. {@link #structural} applies the enclosing
      * property's null handling after this lookup.
      *
-     * <p>Build before publishing: resolving the bean's members can re-enter this cache for a
-     * different path. Concurrent builders may do duplicate work. The first completed body
-     * published for the path is the one all callers reuse.
+     * <p>
+     * Build before publishing: resolving the bean's members can re-enter this cache for a
+     * different key. Concurrent builders may do duplicate work. The first completed body
+     * published for the key is the one all callers reuse.
+     * </p>
      */
-    private ModelSerializer beanBody(LinkedList<Type> chain, Class<?> raw) {
-        List<Type> path = List.copyOf(chain);
-        ModelSerializer existing = beanBodies.get(path);
+    private ModelSerializer beanBody(LinkedList<Type> chain, Type type, Class<?> raw) {
+        Object key = bodyKey(chain, type, raw);
+        ModelSerializer existing = beanBodies.get(key);
         if (existing != null) {
             return existing;
         }
         ClassModel model = jsonbContext.getMappingContext().getOrCreateClassModel(raw);
         ModelSerializer built = createObjectSerializer(chain, model);
-        existing = beanBodies.putIfAbsent(path, built);
+        existing = beanBodies.putIfAbsent(key, built);
         return existing == null ? built : existing;
+    }
+
+    /**
+     * Returns the cache key for a bean body. A bean whose type has no unbound type variables,
+     * and which cannot see an enclosing class's type variables, resolves its members from its
+     * own type, so it is keyed by that type and built once. Any other bean is keyed by a
+     * snapshot of the type path, because resolving its members depends on the ancestors.
+     */
+    private static Object bodyKey(LinkedList<Type> chain, Type type, Class<?> raw) {
+        boolean selfContained = ReflectionUtils.isResolvedType(type)
+                && (raw.getEnclosingClass() == null || Modifier.isStatic(raw.getModifiers()));
+        return selfContained ? type : List.copyOf(chain);
     }
 
     private ModelSerializer createObjectSerializer(LinkedList<Type> chain, ClassModel classModel) {
