@@ -14,9 +14,13 @@
 package org.eclipse.yasson.serializers;
 
 import java.io.StringReader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,6 +43,7 @@ import jakarta.json.bind.JsonbConfig;
 import jakarta.json.bind.JsonbException;
 import jakarta.json.bind.annotation.JsonbTypeSerializer;
 import jakarta.json.bind.config.PropertyOrderStrategy;
+import jakarta.json.bind.config.PropertyVisibilityStrategy;
 import jakarta.json.bind.serializer.DeserializationContext;
 import jakarta.json.bind.serializer.JsonbDeserializer;
 import jakarta.json.bind.serializer.JsonbSerializer;
@@ -947,6 +952,95 @@ public class SerializersTest {
     public static class ObjectPropertyContainer {
         public Object annotatedAsObject;  // Declared as Object - this was the bug scenario
         public AnnotatedWithSerializerType annotatedConcrete;  // Declared concretely - should always work
+    }
+
+    // -----------------------------------------------------------------------
+    // Built-in serializers for JDK types reached through Object-typed members.
+    // A visibility strategy that exposes every field makes a missing built-in
+    // serializer fail, because the type would then be serialized as a bean.
+    // -----------------------------------------------------------------------
+
+    private static final PropertyVisibilityStrategy ALL_FIELDS = new PropertyVisibilityStrategy() {
+        @Override
+        public boolean isVisible(Field field) {
+            return true;
+        }
+
+        @Override
+        public boolean isVisible(Method method) {
+            return false;
+        }
+    };
+
+    public enum Color { RED, GREEN, BLUE }
+
+    public static class PathHolder {
+        public Path typed;
+        public Object untyped;
+    }
+
+    /** A {@code List<Object>} whose runtime element is an enum writes the constant name. */
+    @Test
+    public void listOfObjectHoldingEnum_withAllFieldsVisible() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withPropertyVisibilityStrategy(ALL_FIELDS))) {
+            List<Object> list = List.of(Color.RED);
+            assertEquals("[\"RED\"]", jsonb.toJson(list));
+        }
+    }
+
+    /** A {@code Map<String, Object>} whose runtime value is an enum writes the constant name. */
+    @Test
+    public void mapStringObjectHoldingEnum_withAllFieldsVisible() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withPropertyVisibilityStrategy(ALL_FIELDS))) {
+            Map<String, Object> map = Map.of("color", Color.RED);
+            assertEquals("{\"color\":\"RED\"}", jsonb.toJson(map));
+        }
+    }
+
+    /** A {@code Map<Object, String>} whose runtime key is an enum writes the constant name as the key. */
+    @Test
+    public void mapObjectKeyHoldingEnum_withAllFieldsVisible() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withPropertyVisibilityStrategy(ALL_FIELDS))) {
+            Map<Object, String> map = Map.of(Color.RED, "value");
+            assertEquals("{\"RED\":\"value\"}", jsonb.toJson(map));
+        }
+    }
+
+    /** An {@code Object[]} whose runtime element is a {@link Path} writes the path as a string. */
+    @Test
+    public void objectArrayHoldingPath_withAllFieldsVisible() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withPropertyVisibilityStrategy(ALL_FIELDS))) {
+            Object[] array = {Paths.get("/tmp/test.txt")};
+            assertEquals("[\"/tmp/test.txt\"]", jsonb.toJson(array));
+        }
+    }
+
+    /** A {@link Path} root value is written as a string with the default visibility strategy. */
+    @Test
+    public void pathRootValue() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            assertEquals("\"/tmp/test.txt\"", jsonb.toJson(Paths.get("/tmp/test.txt")));
+        }
+    }
+
+    /** {@link Path} typed and {@code Object} typed properties are written as strings. */
+    @Test
+    public void pathProperties() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            PathHolder holder = new PathHolder();
+            holder.typed = Paths.get("/tmp/typed.txt");
+            holder.untyped = Paths.get("/tmp/untyped.txt");
+            assertEquals("{\"typed\":\"/tmp/typed.txt\",\"untyped\":\"/tmp/untyped.txt\"}", jsonb.toJson(holder));
+        }
+    }
+
+    /** {@link Path} elements of a typed collection and values of a typed map are written as strings. */
+    @Test
+    public void pathInCollectionAndMap() throws Exception {
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            assertEquals("[\"/a\",\"/b\"]", jsonb.toJson(List.of(Paths.get("/a"), Paths.get("/b"))));
+            assertEquals("{\"k\":\"/a\"}", jsonb.toJson(Map.of("k", Paths.get("/a"))));
+        }
     }
 
 }
