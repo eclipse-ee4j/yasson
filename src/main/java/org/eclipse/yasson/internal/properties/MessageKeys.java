@@ -133,8 +133,8 @@ public enum MessageKeys {
      *   - A2: C -> D
      *   - A3: D -> E
      *   - A4: E -> C
-     * {0} List of adapters involved in cycle, in this example [A2, A3, A4]
-     * {1} The type that closed the cycle, in this example C
+     * {0} List of the source types of the adapters applied so far, in order, in this example [B, C, D, E]
+     * {1} The type whose adapter was about to be applied a second time, closing the cycle, in this example C
      */
     CYCLIC_ADAPTER("cyclicAdapter"),
     /**

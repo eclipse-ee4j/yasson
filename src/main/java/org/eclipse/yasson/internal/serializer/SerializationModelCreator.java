@@ -272,6 +272,13 @@ public class SerializationModelCreator {
      *
      * <p>A target declared as {@code Object} delegates to runtime dispatch. The declared-target path
      * only describes conversions followed while building the chain.
+     *
+     * <p>FIXME: cycles that pass through an {@code Object} target are not detected here, because the
+     * next adapter is only chosen from the runtime class at write time. If the adapter returns the same
+     * instance, {@link RecursionChecker} throws {@link JsonbException}. If it returns a new instance
+     * each time (for example {@code A -> Object} returning a new {@code A}, or {@code A -> B} followed
+     * by {@code B -> Object} returning a new {@code A}), nothing stops the recursion and serialization
+     * fails with {@link StackOverflowError}.
      */
     private ModelSerializer adapted(Entry entry, Type type, Customization customization, boolean root,
                                     List<Type> adapters, AdapterBinding binding) {
@@ -346,6 +353,9 @@ public class SerializationModelCreator {
      * and which cannot see an enclosing class's type variables, resolves its members from its
      * own type, so it is keyed by that type and built once. Any other bean is keyed by a
      * snapshot of the type path, because resolving its members depends on the ancestors.
+     *
+     * <p>Entries are never evicted. The number of keys is bounded by the distinct types and
+     * type paths reachable from the types serialized with this context.
      */
     private static Object bodyKey(LinkedList<Type> chain, Type type, Class<?> raw) {
         boolean selfContained = ReflectionUtils.isResolvedType(type)
