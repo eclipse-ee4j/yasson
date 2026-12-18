@@ -20,8 +20,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
@@ -161,8 +159,7 @@ public class AnnotationIntrospector {
      */
     public JsonbCreator getCreator(Class<?> clazz, PropertyNamingStrategy propertyNamingStrategy) {
         JsonbCreator jsonbCreator = null;
-        Constructor<?>[] declaredConstructors =
-                AccessController.doPrivileged((PrivilegedAction<Constructor<?>[]>) clazz::getDeclaredConstructors);
+        Constructor<?>[] declaredConstructors = clazz.getDeclaredConstructors();
 
         for (Constructor<?> constructor : declaredConstructors) {
             final jakarta.json.bind.annotation.JsonbCreator annot = findAnnotation(constructor.getDeclaredAnnotations(),
@@ -172,8 +169,7 @@ public class AnnotationIntrospector {
             }
         }
 
-        Method[] declaredMethods =
-                AccessController.doPrivileged((PrivilegedAction<Method[]>) clazz::getDeclaredMethods);
+        Method[] declaredMethods = clazz.getDeclaredMethods();
         for (Method method : declaredMethods) {
             final jakarta.json.bind.annotation.JsonbCreator annot = findAnnotation(method.getDeclaredAnnotations(),
                                                                                    jakarta.json.bind.annotation.JsonbCreator.class);

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2015, 2026 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -16,8 +17,6 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -133,7 +132,7 @@ class ClassParser {
     private void parseIfaceMethodAnnotations(Class<?> ifc,
                                              JsonbAnnotatedElement<Class<?>> classElement,
                                              Map<String, Property> classProperties) {
-        Method[] declaredMethods = AccessController.doPrivileged((PrivilegedAction<Method[]>) ifc::getDeclaredMethods);
+        Method[] declaredMethods = ifc.getDeclaredMethods();
         for (Method method : declaredMethods) {
             final String methodName = method.getName();
             if (!isPropertyMethod(method)) {
@@ -194,7 +193,7 @@ class ClassParser {
     private void parseMethods(Class<?> clazz,
                               JsonbAnnotatedElement<Class<?>> classElement,
                               Map<String, Property> classProperties) {
-        Method[] declaredMethods = AccessController.doPrivileged((PrivilegedAction<Method[]>) clazz::getDeclaredMethods);
+        Method[] declaredMethods = clazz.getDeclaredMethods();
         for (Method method : declaredMethods) {
             String name = method.getName();
 
@@ -285,8 +284,7 @@ class ClassParser {
     }
 
     private static void parseFields(JsonbAnnotatedElement<Class<?>> classElement, Map<String, Property> classProperties) {
-        Field[] declaredFields = AccessController.doPrivileged(
-                (PrivilegedAction<Field[]>) () -> classElement.getElement().getDeclaredFields());
+        Field[] declaredFields = classElement.getElement().getDeclaredFields();
         for (Field field : declaredFields) {
             final String name = field.getName();
             if (field.isSynthetic()) {

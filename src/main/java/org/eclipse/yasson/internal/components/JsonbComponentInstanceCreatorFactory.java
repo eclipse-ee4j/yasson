@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2016, 2022 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -14,8 +15,6 @@ package org.eclipse.yasson.internal.components;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -73,23 +72,21 @@ public class JsonbComponentInstanceCreatorFactory {
      * @return bean manager instance or null if CDI API dependency is not available.
      */
     private static Object getCdiBeanManager() {
-        return AccessController.doPrivileged((PrivilegedAction<Object>) () -> {
-            try {
-                return getBeanManager(() -> {
-                    Class<?> cdiClass = Class.forName(CDI_SPI_CLASS);
-                    Method current = cdiClass.getMethod("current");
-                    Method getBeanManager = cdiClass.getMethod("getBeanManager");
-                    Object cdiObject = current.invoke(cdiClass);
-                    if (cdiObject == null) {
-                        return null;
-                    }
-                    return getBeanManager.invoke(cdiObject);
-                });
-            } catch (ClassNotFoundException e) {
-                LOGGER.finest(Messages.getMessage(MessageKeys.NO_CDI_API_PROVIDER, CDI_SPI_CLASS));
-                return null;
-            }
-        });
+        try {
+            return getBeanManager(() -> {
+                Class<?> cdiClass = Class.forName(CDI_SPI_CLASS);
+                Method current = cdiClass.getMethod("current");
+                Method getBeanManager = cdiClass.getMethod("getBeanManager");
+                Object cdiObject = current.invoke(cdiClass);
+                if (cdiObject == null) {
+                    return null;
+                }
+                return getBeanManager.invoke(cdiObject);
+            });
+        } catch (ClassNotFoundException e) {
+            LOGGER.finest(Messages.getMessage(MessageKeys.NO_CDI_API_PROVIDER, CDI_SPI_CLASS));
+            return null;
+        }
     }
 
     /**
@@ -98,20 +95,18 @@ public class JsonbComponentInstanceCreatorFactory {
      * @return bean manager instance or null if javax.naming is not available.
      */
     private static Object getJndiBeanManager() {
-        return AccessController.doPrivileged((PrivilegedAction<Object>) () -> {
-            try {
-                return getBeanManager(() -> {
-                    Class<?> initialContextClass = Class.forName(INITIAL_CONTEXT_CLASS);
-                    Method lookupMethod = initialContextClass.getMethod("lookup", String.class);
-                    Constructor<?> initialContextConstructor = initialContextClass.getConstructor();
-                    Object initialContextObject = initialContextConstructor.newInstance();
-                    return lookupMethod.invoke(initialContextObject, BEAN_MANAGER_NAME);
-                });
-            } catch (ClassNotFoundException e) {
-                LOGGER.finest(Messages.getMessage(MessageKeys.NO_JNDI_ENVIRONMENT, INITIAL_CONTEXT_CLASS));
-                return null;
-            }
-        });
+        try {
+            return getBeanManager(() -> {
+                Class<?> initialContextClass = Class.forName(INITIAL_CONTEXT_CLASS);
+                Method lookupMethod = initialContextClass.getMethod("lookup", String.class);
+                Constructor<?> initialContextConstructor = initialContextClass.getConstructor();
+                Object initialContextObject = initialContextConstructor.newInstance();
+                return lookupMethod.invoke(initialContextObject, BEAN_MANAGER_NAME);
+            });
+        } catch (ClassNotFoundException e) {
+            LOGGER.finest(Messages.getMessage(MessageKeys.NO_JNDI_ENVIRONMENT, INITIAL_CONTEXT_CLASS));
+            return null;
+        }
     }
 
     /**

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2016, 2022 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -12,12 +13,8 @@
 
 package org.eclipse.yasson.internal;
 
-import java.security.AccessController;
-import java.security.PrivilegedAction;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -192,19 +189,12 @@ public class JsonbContext {
     }
 
     private JsonbComponentInstanceCreator initComponentInstanceCreator() {
-        ServiceLoader<JsonbComponentInstanceCreator> loader = AccessController
-                .doPrivileged((PrivilegedAction<ServiceLoader<JsonbComponentInstanceCreator>>) () -> ServiceLoader
-                        .load(JsonbComponentInstanceCreator.class));
-        List<JsonbComponentInstanceCreator> creators = new ArrayList<>();
-        for (JsonbComponentInstanceCreator creator : loader) {
-            creators.add(creator);
-        }
-        if (creators.isEmpty()) {
-            // No service provider found - use the defaults
-            return JsonbComponentInstanceCreatorFactory.getComponentInstanceCreator();
-        }
-        creators.sort(Comparator.comparingInt(JsonbComponentInstanceCreator::getPriority).reversed());
-        JsonbComponentInstanceCreator creator = creators.get(0);
+        JsonbComponentInstanceCreator creator = ServiceLoader.load(JsonbComponentInstanceCreator.class)
+                .stream()
+                .map(ServiceLoader.Provider::get)
+                .max(Comparator.comparingInt(JsonbComponentInstanceCreator::getPriority))
+                // No service provider found - use the defaults
+                .orElseGet(JsonbComponentInstanceCreatorFactory::getComponentInstanceCreator);
         LOGGER.finest("Component instance creator:" + creator.getClass());
         return creator;
     }

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2015, 2020 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -67,7 +68,9 @@ public class DefaultMappingModifiersTest {
         	defaultJsonb.fromJson("{\"randomField\":\"test\"}", PrivateConstructorClass.class);
             fail("Exception should have been thrown");
         }catch (JsonbException e){
-            assertTrue(e.getMessage().endsWith("Can't create instance"));
+            assertTrue(e.getMessage().contains("Unable to access constructor of class "
+                                                       + PrivateConstructorClass.class.getName()), e.getMessage());
+            assertTrue(e.getCause() instanceof IllegalAccessException, String.valueOf(e.getCause()));
         }
     }
 

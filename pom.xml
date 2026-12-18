@@ -413,7 +413,6 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
-<!--                                <testFailureIgnore>true</testFailureIgnore>-->
                                 <trimStackTrace>false</trimStackTrace>
                                 <excludes>
                                     <exclude>**/JavaxNamingExcludedTest.java</exclude>
@@ -423,9 +422,14 @@
                                     <!--Remove when CDI is updated to support modules
                                     (Yasson does read CDI which is on CP, CDI access yasson's classes with reflection)
                                     -->
-                                    --add-reads org.eclipse.yasson=ALL-UNNAMED --add-opens org.eclipse.yasson/org.eclipse.yasson.internal.cdi=ALL-UNNAMED
-
+                                    --add-reads org.eclipse.yasson=ALL-UNNAMED
+                                    --add-opens org.eclipse.yasson/org.eclipse.yasson.internal.cdi=ALL-UNNAMED
                                     --add-exports org.eclipse.yasson/org.eclipse.yasson.internal.cdi=java.naming
+
+                                    <!--Fixture module of JpmsAccessTest, compiled from src/test/jpms-->
+                                    --upgrade-module-path ${project.build.directory}/test-modules 
+                                    --add-modules yasson.test.closed 
+                                    --add-reads org.eclipse.yasson=yasson.test.closed
                                 </argLine>
                             </configuration>
                         </execution>
@@ -531,6 +535,23 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <!-- Fixture module (exports, but does not open its package) used by JpmsAccessTest.
+                             It must be a separate module, so it is compiled apart from the regular test sources. -->
+                        <id>compile-jpms-test-module</id>
+                        <phase>test-compile</phase>
+                        <goals>
+                            <goal>testCompile</goal>
+                        </goals>
+                        <configuration>
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.basedir}/src/test/jpms</compileSourceRoot>
+                            </compileSourceRoots>
+                            <outputDirectory>${project.build.directory}/test-modules/yasson.test.closed</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
